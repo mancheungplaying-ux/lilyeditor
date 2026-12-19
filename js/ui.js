@@ -39,18 +39,52 @@ export const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="current
 
 export const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 21V12"/><path d="M12 12C9 11 6.5 8 7 4c3 .5 5 3 5 8z"/><path d="M12 12c3-1 5.5-4 5-8-3 .5-5 3-5 8z"/><path d="M12 13c-2.5-3-6-3.5-9-2 1.5 3.5 5 4.5 9 2zM12 13c2.5-3 6-3.5 9-2-1.5 3.5-5 4.5-9 2z"/></svg>`;
 
-/** Mở bảng trượt từ dưới lên. Trả về hàm đóng. */
-export function sheet(inner, { center = false, onClose } = {}) {
-  const scrim = h(`<div class="scrim ${center ? 'center' : ''}"><div class="sheet" role="dialog" aria-modal="true">${center ? '' : '<div class="grab"></div>'}</div></div>`);
+/** Mở bảng trượt từ dưới lên. Đóng bằng: nút ✕, vuốt xuống, chạm ra ngoài, phím Esc. Trả về {el, close}. */
+export function sheet(inner, { center = false, onClose, autofocus = false } = {}) {
+  const scrim = h(`<div class="scrim ${center ? 'center' : ''}"><div class="sheet" role="dialog" aria-modal="true">${center ? '' : `<div class="sh-head"><div class="grab"></div><button class="ib sh-x" type="button" aria-label="Đóng">${icon('x')}</button></div>`}</div></div>`);
   const box = scrim.firstElementChild;
   if (typeof inner === 'string') box.insertAdjacentHTML('beforeend', inner); else box.appendChild(inner);
-  const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    scrim.remove();
+    document.removeEventListener('keydown', onKey);
+    onClose && onClose();
+  };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   scrim.addEventListener('click', (e) => { if (e.target === scrim) close(); });
+  box.querySelector('.sh-x')?.addEventListener('click', close);
   document.addEventListener('keydown', onKey);
+
+  // Vuốt xuống để đóng: kéo ở thanh trên cùng, hoặc ở bất kỳ đâu khi bảng đang ở đầu trang.
+  if (!center) {
+    let y0 = null, dy = 0, fromHead = false;
+    box.addEventListener('touchstart', (e) => {
+      const t = e.target;
+      fromHead = !!t.closest('.sh-head');
+      if (!fromHead && (box.scrollTop > 0 || t.closest('textarea,input,select'))) { y0 = null; return; }
+      y0 = e.touches[0].clientY; dy = 0;
+      box.style.transition = 'none';
+    }, { passive: true });
+    box.addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy > 0) { box.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); }
+      else if (!fromHead) y0 = null;
+    }, { passive: false });
+    box.addEventListener('touchend', () => {
+      if (y0 == null) return;
+      y0 = null;
+      box.style.transition = 'transform .15s';
+      if (dy > 80) { box.style.transform = 'translateY(100%)'; setTimeout(close, 150); }
+      else box.style.transform = '';
+    });
+  }
+
   document.body.appendChild(scrim);
   const first = box.querySelector('input,textarea,select');
-  if (first && !center) setTimeout(() => first.focus(), 50);
+  if (first && autofocus) setTimeout(() => first.focus(), 50);
   return { el: box, close };
 }
 
@@ -71,7 +105,7 @@ export function ask(text, buttons, title = '') {
 export function prompt(title, value = '', placeholder = '') {
   return new Promise((resolve) => {
     let done = false;
-    const s = sheet(`<h3>${esc(title)}</h3><input class="inp" value="${esc(value)}" placeholder="${esc(placeholder)}"><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-a="0">Huỷ</button><button class="btn pri" data-a="1">Xong</button></div>`, { onClose: () => { if (!done) resolve(null); } });
+    const s = sheet(`<h3>${esc(title)}</h3><input class="inp" value="${esc(value)}" placeholder="${esc(placeholder)}"><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-a="0">Huỷ</button><button class="btn pri" data-a="1">Xong</button></div>`, { autofocus: true, onClose: () => { if (!done) resolve(null); } });
     const inp = s.el.querySelector('input');
     const ok = () => { done = true; resolve(inp.value.trim()); s.close(); };
     s.el.querySelector('[data-a="1"]').onclick = ok;

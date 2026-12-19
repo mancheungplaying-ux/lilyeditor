@@ -224,3 +224,21 @@ export function checkSequence(chapters) {
 }
 
 export const _internal = { NOTE, CJK, SCENE_BREAK };
+
+const VI_MARK = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹáàãéèíìóòõúùý]/iu;
+/**
+ * Đoán ngôn ngữ văn bản: 'vi' (tiếng Việt), 'cjk' (Trung/Nhật/Hàn) hoặc 'other'.
+ * Dựa trên tỉ lệ chữ Hán/Kana/Hangul và tỉ lệ từ có dấu tiếng Việt; bỏ qua dòng tiêu đề/thông tin đầu tệp.
+ */
+export function detectLanguage(raw) {
+  const text = normalizeText(raw).slice(0, 20000);
+  const chars = text.replace(/\s/g, '');
+  if (!chars.length) return 'other';
+  const cjk = (chars.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/gu) || []).length;
+  if (cjk / chars.length > 0.3) return 'cjk';
+  const words = text.match(/\p{L}+/gu) || [];
+  const latin = words.filter((w) => /^[\p{Script=Latin}]+$/u.test(w));
+  if (!latin.length) return 'other';
+  const vi = latin.filter((w) => VI_MARK.test(w)).length;
+  return vi / latin.length > 0.15 ? 'vi' : 'other';
+}

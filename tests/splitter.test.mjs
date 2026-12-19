@@ -51,3 +51,11 @@ test('không tách nhầm', () => {
   assert.equal(chineseToNumber('一百二十三'), 123);
   assert.equal(chineseToNumber('十五'), 15);
 });
+
+import { detectLanguage } from '../js/splitter.js';
+test('nhận diện ngôn ngữ', () => {
+  assert.equal(detectLanguage(readFileSync(`${SAMPLES}/truyen-mau-trang-tren-song/ban-dich.txt`, 'utf8')), 'vi');
+  assert.equal(detectLanguage(readFileSync(`${SAMPLES}/truyen-mau-trang-tren-song/ban-goc.txt`, 'utf8')), 'cjk');
+  assert.equal(detectLanguage(readFileSync(`${SAMPLES}/mau-tach-chuong.txt`, 'utf8')), 'vi');
+  assert.equal(detectLanguage('Chapter 1\nShe stood at the gate, holding her bag tightly. Nobody was there.'), 'other');
+});

@@ -133,8 +133,10 @@ body.hidebars .top{transform:translateY(-110%)}
 
 /* Bảng trượt và hộp thoại */
 .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--s0);width:100%;max-width:640px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:8px var(--pad) calc(16px + env(safe-area-inset-bottom))}
-.sheet .grab{width:32px;height:4px;border-radius:2px;background:var(--olx);margin:4px auto 10px;opacity:.5}
+.sheet{background:var(--s0);width:100%;max-width:640px;max-height:85vh;max-height:85dvh;overflow:auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;padding:0 var(--pad) calc(16px + env(safe-area-inset-bottom))}
+.sh-head{position:sticky;top:0;z-index:2;background:var(--s0);height:36px;margin:0 calc(-1 * var(--pad)) 4px;display:flex;align-items:center;justify-content:center;touch-action:none}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:var(--olx);opacity:.6}
+.sh-x{position:absolute;right:4px;top:-4px}
 .sheet h3{margin:0 0 10px;font-size:16px}
 .sheet .menu button{display:flex;width:100%;align-items:center;gap:12px;min-height:48px;border:0;background:none;text-align:left;font-size:15px;border-radius:8px;padding:0 8px}
 .sheet .menu button:active{background:var(--s2)}

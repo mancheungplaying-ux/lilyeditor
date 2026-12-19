@@ -1,11 +1,11 @@
 // LilyEditor — giai đoạn 1: thư viện, soạn thảo, tách chương, lưu.
 import * as S from './store.js';
 import { isMemoryOnly } from './db.js';
-import { splitChapters, checkSequence, countWords, paragraphs } from './splitter.js';
+import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage } from './splitter.js';
 import { overview, paragraphRange } from './checks.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.1.1';
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
@@ -206,19 +206,19 @@ async function viewLibrary() {
   bindTop(top, {});
 }
 
-function storyForm(s, type) {
+function storyForm(s, type, full = true) {
   const st = S.STORY_STATUS[type].map((x) => `<option ${s.status === x ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const f = (k, label, ph = '') => `<div class="field"><label>${label}</label><input class="inp" name="${k}" value="${esc(s[k] || '')}" placeholder="${esc(ph)}"></div>`;
   return `${f('title', 'Tên truyện', type === 'dich' ? 'Tên dịch' : '')}
-    ${type === 'dich' ? f('titleGoc', 'Tên gốc') + f('originalAuthor', 'Tác giả gốc') + f('translator', 'Người dịch', 'LilyTeam') + f('source', 'Link nguồn', 'https://') : f('author', 'Tác giả')}
-    ${f('genres', 'Thể loại', 'Bách Hợp, Học đường…')}
+    ${type === 'dich' ? f('titleGoc', 'Tên gốc') + f('originalAuthor', 'Tác giả gốc') + (full ? f('translator', 'Người dịch', 'LilyTeam') : '') + f('source', 'Link nguồn', 'https://') : f('author', 'Tác giả')}
+    ${full ? f('genres', 'Thể loại', 'Bách Hợp, Học đường…') : ''}
     <div class="field"><label>Trạng thái</label><select class="inp" name="status">${st}</select></div>
-    <div class="field"><label>Tóm tắt</label><textarea class="inp" name="summary" rows="3">${esc(s.summary || '')}</textarea></div>`;
+    ${full ? `<div class="field"><label>Tóm tắt</label><textarea class="inp" name="summary" rows="3">${esc(s.summary || '')}</textarea></div>` : ''}`;
 }
 const readForm = (el) => Object.fromEntries([...el.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim()]));
 
 function newStorySheet(type) {
-  const s = sheet(`<h3>${type === 'dich' ? 'Truyện dịch mới' : 'Truyện viết mới'}</h3><form>${storyForm({}, type)}<button class="btn pri block">Tạo bộ truyện</button></form>`);
+  const s = sheet(`<h3>${type === 'dich' ? 'Truyện dịch mới' : 'Truyện viết mới'}</h3><form>${storyForm({}, type, false)}<button class="btn pri block">Tạo bộ truyện</button><p class="small muted">Người dịch, thể loại, tóm tắt thêm sau ở tab Thông tin.</p></form>`);
   s.el.querySelector('form').onsubmit = async (e) => {
     e.preventDefault();
     const data = readForm(s.el);
@@ -723,7 +723,7 @@ async function viewImport(params) {
   const fixedStory = params.get('story') ? await S.getStory(params.get('story')) : null;
   const type = fixedStory ? fixedStory.type : settings.mode;
   let side = params.get('side') || (type === 'dich' ? 'goc' : 'content');
-  let parsed = null, rawText = '';
+  let parsed = null, rawText = '', sideManual = false, detected = null;
 
   const body = h('<div></div>');
   const { top } = shell({
@@ -740,26 +740,33 @@ async function viewImport(params) {
       <button class="btn pri block" data-a="split">Tách chương và xem trước</button>`;
     body.querySelector(`[data-s="${side}"]`)?.classList.add('on');
     const tx = body.querySelector('textarea');
+    const autoSide = () => {
+      if (type !== 'dich' || sideManual || !tx.value.trim()) return;
+      const lang = detectLanguage(tx.value);
+      side = lang === 'vi' ? 'dich' : 'goc';
+      body.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === side));
+      toast(lang === 'vi' ? 'Tự nhận: tiếng Việt, nhập làm bản dịch.' : 'Tự nhận: nhập làm bản gốc.');
+    };
     body.onclick = async (e) => {
       const s = e.target.closest('[data-s]')?.dataset.s;
-      if (s) { side = s; body.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === s)); }
+      if (s) { side = s; sideManual = true; body.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === s)); }
       if (e.target.closest('[data-t="file"]')) {
         const f = await pickFile('.txt,text/plain');
-        if (f) { rawText = f.text; tx.value = f.text; toast(`Đã đọc ${f.name}`); }
+        if (f) { rawText = f.text; tx.value = f.text; sideManual = false; autoSide(); }
       }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a && a.startsWith('sample')) {
         e.preventDefault();
         const url = { sample1: 'samples/mau-tach-chuong.txt', sample2: 'samples/ban-goc.txt', sample3: 'samples/ban-dich.txt' }[a];
         tx.value = rawText = await (await fetch(url)).text();
-        if (a === 'sample2') side = 'goc';
-        if (a === 'sample3') side = 'dich';
-        body.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === side));
+        sideManual = false; autoSide();
       }
       if (a === 'split') {
         rawText = tx.value;
         if (!rawText.trim()) return toast('Chưa có nội dung để tách.');
         parsed = splitChapters(rawText);
+        detected = type === 'dich' ? detectLanguage(rawText) : null;
+        if (detected && !sideManual) side = detected === 'vi' ? 'dich' : 'goc';
         if (!parsed.chapters.length) {
           parsed.chapters = [{ index: 0, number: 1, title: 'Chương 1', rawHeading: '', body: parsed.preface, words: countWords(parsed.preface), paragraphs: paragraphs(parsed.preface).length, firstLine: paragraphs(parsed.preface)[0] || '', warnings: [] }];
           toast('Không nhận ra tiêu đề chương nào. Toàn bộ nội dung thành 1 chương.');
@@ -787,7 +794,8 @@ async function viewImport(params) {
         <div class="small muted">Cảnh báo chỉ để xem lại, không chặn việc nhập. Sửa tiêu đề ngay trong danh sách.</div></div>
       <div class="field"><label>Lưu vào</label><select class="inp" name="target">${fixedStory ? `<option value="${fixedStory.id}">${esc(fixedStory.title)}</option>` : `<option value="new">Bộ truyện mới: ${esc(m.title || 'Chưa đặt tên')}</option>${stories.map((s) => `<option value="${s.id}">${esc(s.title)}</option>`).join('')}`}</select></div>
       <div class="row"><div class="field grow"><label>Trạng thái ban đầu</label><select class="inp" name="status">${statuses.map((x) => `<option ${x === defStatus ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
-      ${type === 'dich' ? `<div class="field"><label>Nhập làm</label><div class="inp" style="display:flex;align-items:center">${side === 'goc' ? 'Bản gốc' : 'Bản dịch'}</div></div>` : ''}</div>
+</div>
+      ${type === 'dich' ? `<div class="field"><label>Nhập làm${detected ? ` · tự nhận: ${detected === 'vi' ? 'tiếng Việt → bản dịch' : detected === 'cjk' ? 'tiếng Trung/Nhật/Hàn → bản gốc' : 'không phải tiếng Việt → bản gốc'}` : ''}</label><div class="seg" data-side><button data-sd="goc" class="${side === 'goc' ? 'on' : ''}">Bản gốc</button><button data-sd="dich" class="${side === 'dich' ? 'on' : ''}">Bản dịch</button></div></div>` : ''}
       <div class="pvlist">${parsed.chapters.map((c, i) => `<div class="pv ${c.warnings.some((w) => w.level === 'warn') ? 'warn' : ''}" data-i="${i}">
         <div class="row" style="flex-wrap:nowrap"><input value="${esc(c.title)}" aria-label="Tiêu đề chương"><button class="ib" data-a="merge" title="Gộp vào chương trên" aria-label="Gộp vào chương trên" ${i ? '' : 'disabled'}>${icon('merge')}</button><button class="ib" data-a="drop" title="Bỏ chương này" aria-label="Bỏ chương này">${icon('x')}</button></div>
         <div class="m">#${c.number ?? '–'} · ${c.words} chữ · ${c.paragraphs} đoạn${c.hasNote ? ' · có ghi chú dịch giả' : ''}${byNum.has(String(c.number)) ? ' · ghép vào chương có sẵn' : ''}</div>
@@ -796,6 +804,8 @@ async function viewImport(params) {
       <div class="stick-bottom"><button class="btn pri block" data-a="go">Nhập ${parsed.chapters.length} chương</button></div>`;
     body.querySelector('.pvlist').oninput = (e) => { const pv = e.target.closest('.pv'); if (pv) parsed.chapters[+pv.dataset.i].title = e.target.value; };
     body.onclick = async (e) => {
+      const sd = e.target.closest('[data-sd]')?.dataset.sd;
+      if (sd && sd !== side) { side = sd; sideManual = true; return step2(); }
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
       const i = +e.target.closest('.pv')?.dataset.i;
       if (a === 'merge' && i > 0) {
