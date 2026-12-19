@@ -1,0 +1,48 @@
+﻿Tên truyện: Mẫu thử tách chương
+Tác giả: Tác Giả Giả
+Người dịch: LilyTeam
+
+Chương 1: Gặp gỡ
+Lâm Tuyết đứng trước cổng trường, siết chặt quai cặp.
+“Cậu là học sinh mới à?” — một giọng nói vang lên phía sau.
+
+Cô quay lại. Đó là Giang Nguyệt, người mà sau này cô sẽ nhớ mãi.
+
+* * *
+
+Hôm sau, trời mưa. Lâm Tuyết quên mang ô.
+(Ghi chú dịch giả: “Giang Nguyệt” nghĩa là “trăng trên sông”.)
+
+CHƯƠNG 2 - Cơn mưa
+Mưa không ngớt suốt buổi chiều.
+Chương trình học hôm nay kết thúc sớm hơn thường lệ.
+Chương này chỉ là một câu nằm giữa đoạn, không phải tiêu đề.
+
+Chương 3
+Chương này không có tiêu đề, chỉ có số.
+Dòng cuối có khoảng trắng thừa.   
+
+Chương 5: Nhảy số
+Chương 4 bị bỏ qua, số nhảy từ 3 sang 5. Ứng dụng nên cảnh báo.
+
+Chapter 6: Tiêu đề tiếng Anh
+Một dòng tiêu đề dùng từ “Chapter” thay cho “Chương”.
+
+Chương 6: Trùng số
+Hai chương cùng số 6. Ứng dụng nên cảnh báo trùng.
+
+Chương VII: Số La Mã
+Tiêu đề dùng số La Mã.
+
+Chương 8.5: Phiên ngoại
+Chương phụ với số thập phân.
+
+第9章 Tiêu đề gốc
+Dòng tiêu đề giữ nguyên tiếng Trung, chưa dịch.
+
+Chương 10: Kết thúc mẫu
+Đoạn có nhiều dòng trống liên tiếp.
+
+
+
+Và một đoạn nữa sau ba dòng trống.
