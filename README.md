@@ -20,7 +20,7 @@ Mở http://localhost:8123. Trên điện thoại: đặt thư mục `app/` lên
 - **Bộ tách chương** (`js/splitter.js`): đủ các trường hợp ở plan.md mục 9 (Chương N: …, CHƯƠNG N - …, Chương N, Chapter N, số La Mã, 8.5, 第N章, Phiên ngoại; không tách nhầm "Chương trình"/"chương" giữa câu; số nhảy/trùng; `* * *`; ghi chú dịch giả; dòng trống, khoảng trắng thừa, CRLF, BOM; đọc "Tên truyện/Tác giả/Người dịch" ở đầu tệp).
 - **Đăng và xuất**: xuất .txt/.md (truyện dịch chỉ xuất bản dịch), sao lưu/khôi phục .json (gộp hoặc thay), thùng rác, cài đặt (giao diện, cỡ chữ, gõ tắt).
 
-- **Dịch bằng Gemini**: dán bản gốc vào chương chưa dịch (hoặc bấm nút **Gemini**) → tự chia phần, gọi kỹ năng dịch truyện của bạn trên gemini.google.com qua tiện ích Chrome/Edge, dán bản dịch về. Có nút Dừng, dịch tiếp từ phần dở, và cách làm tay (sao chép/dán) khi không có tiện ích. Cài đặt và **rủi ro cần biết**: xem [extension/README.md](extension/README.md).
+- **Dịch bằng Gemini**: dán bản gốc vào chương chưa dịch (hoặc bấm nút **Gemini**) → gửi nguyên chương trong một lần, gọi kỹ năng dịch truyện của bạn trên gemini.google.com qua tiện ích Chrome/Edge, dán bản dịch về. Có nút Dừng và cách làm tay (sao chép/dán) khi không có tiện ích. Cài đặt và **rủi ro cần biết**: xem [extension/README.md](extension/README.md).
 - **Đồng bộ máy tính và điện thoại** qua Supabase: đăng nhập cùng tài khoản, tự gộp khi hai máy cùng sửa. Xem [supabase/README.md](supabase/README.md).
 
 ## Chưa có (các giai đoạn sau)
@@ -32,7 +32,7 @@ Sổ tay nhân vật/thuật ngữ và các kiểm tra theo sổ tay (tên, xưn
 - `js/app.js` — điều hướng và các màn hình; `js/ui.js` — bảng trượt, hộp thoại, biểu tượng
 - `js/store.js` — bộ truyện, chương, phiên bản, thùng rác, nhập/xuất, sao lưu; `js/db.js` — IndexedDB
 - `js/splitter.js` — tách chương; `js/checks.js` — kiểm tra Tổng quát
-- `js/gemini.js` — chia phần, điều khiển tiện ích, ghép kết quả; `js/gemini-ui.js` — bảng dịch và cài đặt Gemini
+- `js/gemini.js` — soạn lời nhắc, điều khiển tiện ích; `js/gemini-ui.js` — bảng dịch và cài đặt Gemini
 - `js/sync.js` — gửi, nhận; `js/sync-merge.js` — gộp khi trùng; `js/sync-config.js` — địa chỉ Supabase; `supabase/schema.sql` — bảng và quyền
 - `extension/` — tiện ích trình duyệt; mọi bộ chọn giao diện Gemini nằm ở `extension/gemini-selectors.js`
 - `samples/` — bản sao tệp mẫu để thử trong ứng dụng
