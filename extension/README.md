@@ -1,11 +1,11 @@
 # Tiện ích nối LilyEditor với Gemini
 
-Tiện ích mở trang gemini.google.com bằng tài khoản bạn đang đăng nhập, chọn kỹ năng (Skill) dịch truyện của bạn, gửi từng phần bản gốc, đợi trả lời xong rồi mang bản dịch về LilyEditor. Không cần khoá API. Tiện ích không gửi dữ liệu đi đâu ngoài Gemini.
+Tiện ích mở trang gemini.google.com bằng tài khoản bạn đang đăng nhập, chọn kỹ năng (Skill) dịch truyện của bạn, gửi nguyên bản gốc của chương, đợi trả lời xong rồi mang bản dịch về LilyEditor. Không cần khoá API. Tiện ích không gửi dữ liệu đi đâu ngoài Gemini.
 
 ## Rủi ro cần biết trước khi dùng
 - **Có thể trái điều khoản của Google.** Điều khoản dịch vụ của Google hạn chế việc truy cập dịch vụ bằng phương tiện tự động. Tiện ích này bấm và gõ thay bạn trên trang Gemini, nên Google có thể hạn chế hoặc khoá tài khoản. Hãy dùng ở mức vừa phải và tự cân nhắc.
 - **Dễ hỏng.** Google đổi giao diện Gemini lúc nào cũng được. Khi đó tiện ích dừng và báo thiếu phần nào; trong lúc chờ sửa, dùng mục “Làm tay” trong bảng dịch.
-- **Tính vào hạn mức Gemini Pro.** Mỗi phần là một lượt hỏi.
+- **Tính vào hạn mức Gemini Pro.** Mỗi chương là một lượt hỏi.
 
 ## Cài đặt (Chrome hoặc Edge trên máy tính)
 1. Tải mã nguồn: mở [trang kho mã](https://github.com/mancheungplaying-ux/lilyeditor), bấm **Code → Download ZIP**, rồi giải nén. Để thư mục ở chỗ cố định, vì xoá hay chuyển đi thì tiện ích ngừng chạy.
@@ -19,10 +19,12 @@ Tiện ích mở trang gemini.google.com bằng tài khoản bạn đang đăng 
 
 ## Dùng
 1. Mở một chương dịch, bấm **Gemini** ở thanh công cụ, rồi dán bản gốc. App tự gửi đi.
-2. Một cửa sổ Gemini riêng mở ra. **Đừng đóng, thu nhỏ hay gõ vào cửa sổ đó** khi đang chạy. Mỗi khi gửi phần mới, cửa sổ có thể tự hiện lên trước.
-3. Xong hết, bản dịch được dán vào tab Bản dịch. Đọc lại rồi bấm **Lưu**.
+2. Một cửa sổ Gemini riêng mở ra. **Đừng đóng, thu nhỏ hay gõ vào cửa sổ đó** khi đang chạy.
+3. Khi xong, bản dịch được dán vào tab Bản dịch. Đọc lại rồi bấm **Lưu**.
 
-Bấm **Dừng** lúc nào cũng được: phần đã xong vẫn giữ, bấm **Dịch tiếp** để làm nốt (giữ đến khi tải lại trang). Chương đã có bản dịch thì app hỏi trước khi thay, và bản cũ vẫn nằm trong Lịch sử phiên bản.
+Chương được gửi trong một lần. Ô chat Gemini nhận khoảng 32.000 ký tự một lần; dài hơn thì app báo để bạn tách chương. Chương rất dài cũng có thể bị Gemini dịch thiếu đoạn; app đếm số đoạn và báo khi lệch với bản gốc.
+
+Bấm **Dừng** lúc nào cũng được. Chương đã có bản dịch thì app hỏi trước khi thay, và bản cũ vẫn nằm trong Lịch sử phiên bản.
 
 ## Khi Gemini đổi giao diện
 Mọi thứ phụ thuộc giao diện Gemini nằm trong [`gemini-selectors.js`](gemini-selectors.js). Thông báo lỗi nói rõ thiếu gì (ô nhập, nút gửi…). Sửa đúng mục đó, bấm ⟳ ở `chrome://extensions`, rồi tải lại LilyEditor.
