@@ -11,13 +11,18 @@ const getTab = async () => {
   try { return await chrome.tabs.get(id); } catch { return null; }
 };
 
-async function openGemini(url) {
+async function openGemini({ url, quiet }) {
   if (typeof url !== 'string' || !url.startsWith(GEMINI)) return { ok: false, code: 'bad-url' };
   const tab = await getTab();
   // Chỉ dùng lại cửa sổ do tiện ích mở; không đụng tới các tab Gemini khác của người dùng.
   if (tab) {
     await chrome.tabs.update(tab.id, { url, active: true });
-    await chrome.windows.update(tab.windowId, { focused: true, state: 'normal' });
+    if (!quiet) await show();
+  } else if (quiet) {
+    // Chạy ngầm: cửa sổ thu nhỏ. autoDiscardable: false để Chrome không tự tắt trang khi thiếu bộ nhớ.
+    const w = await chrome.windows.create({ url, type: 'popup', state: 'minimized' });
+    await chrome.storage.session.set({ tabId: w.tabs[0].id });
+    await chrome.tabs.update(w.tabs[0].id, { autoDiscardable: false });
   } else {
     const w = await chrome.windows.create({ url, type: 'popup', width: 560, height: 800, focused: true });
     await chrome.storage.session.set({ tabId: w.tabs[0].id });
@@ -28,7 +33,8 @@ async function openGemini(url) {
 async function show() {
   const tab = await getTab();
   if (!tab) return { ok: false, code: 'closed' };
-  await chrome.windows.update(tab.windowId, { focused: true, state: 'normal' });
+  await chrome.windows.update(tab.windowId, { state: 'normal' });
+  await chrome.windows.update(tab.windowId, { focused: true });
   return { ok: true };
 }
 
@@ -47,7 +53,7 @@ async function toPage(cmd, data) {
 
 async function handle({ cmd, data }) {
   if (cmd === 'ping') return { ok: true, version: chrome.runtime.getManifest().version };
-  if (cmd === 'open') return openGemini(data.url);
+  if (cmd === 'open') return openGemini(data);
   if (cmd === 'show') return show();
   // Tab LilyEditor bị che lâu thì Chrome làm chậm đồng hồ của nó tới một phút một nhịp; phần nền không bị vậy.
   if (cmd === 'sleep') {

@@ -91,7 +91,27 @@ test('thông báo lỗi nói rõ phần giao diện bị thiếu', () => {
 });
 
 test('nhận ra tiện ích bản cũ', () => {
-  assert.equal(extOutdated('0.1.4'), true);
-  assert.equal(extOutdated('0.1.5'), false);
+  assert.equal(extOutdated('0.1.5'), true);
+  assert.equal(extOutdated('0.1.6'), false);
   assert.equal(extOutdated('0.1.10'), false);
+});
+
+test('chạy ngầm: chỉ hiện cửa sổ khi không chọn được kỹ năng lúc ẩn', async () => {
+  const quiet = { settings: { ...settings, geminiQuiet: true } };
+  const a = fake();
+  await run(a, '一\n二', quiet);
+  assert.equal(a.log.some((l) => l.cmd === 'show'), false);
+  const b = fake({ override: { submit: (d) => (d.needSkill ? { ok: false, code: 'need-show' } : { ok: true, picked: true }) } });
+  await run(b, '一\n二', quiet);
+  const order = b.log.map((l) => l.cmd).filter((c) => c === 'submit' || c === 'show');
+  assert.deepEqual(order, ['submit', 'show', 'submit']);
+});
+
+test('chạy ngầm: câu trả lời thiếu đoạn thì hiện cửa sổ và đọc lại', async () => {
+  let shown = false;
+  const f = fake({ override: {
+    show: () => { shown = true; return { ok: true }; },
+    poll: () => ({ ok: true, generating: false, done: true, hidden: !shown, text: shown ? 'a\nb\nc' : 'a' }),
+  } });
+  assert.equal(await run(f, '一\n二\n三', { settings: { ...settings, geminiQuiet: true } }), 'a\nb\nc');
 });

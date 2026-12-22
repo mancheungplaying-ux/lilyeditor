@@ -212,7 +212,7 @@
       return { ok: true, hidden: document.hidden };
     },
 
-    async submit({ job: id, part, skill, text }) {
+    async submit({ job: id, part, skill, text, needSkill }) {
       if (job?.busy) throw fail('busy');
       note(`bắt đầu điền; cửa sổ ${document.hidden ? 'bị che' : 'đang hiện'}, ${document.hasFocus() ? 'có' : 'không có'} tiêu điểm`);
       const box = composer();
@@ -227,6 +227,8 @@
       job = { id, part, seen: new Set(responses()), busy: true };
       try {
         const picked = skill ? await pickSkill(skill) : false;
+        // Cửa sổ đang ẩn mà không chọn được: báo để app hiện cửa sổ lên rồi thử lại, chưa gửi gì.
+        if (skill && !picked && needSkill && document.hidden) throw fail('need-show');
         // Không chọn được thì gọi kỹ năng bằng chữ, để đoạn truyện vẫn được gửi đi; app sẽ báo cho người dùng.
         await insertBlock(!skill ? text : picked ? `\n${text}` : `Dùng kỹ năng "${skill}".\n${text}`);
         const btn = await waitFor(() => {
