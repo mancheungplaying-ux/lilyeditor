@@ -3,9 +3,11 @@ import * as S from './store.js';
 import { isMemoryOnly } from './db.js';
 import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage } from './splitter.js';
 import { overview, paragraphRange } from './checks.js';
+import { bridgeStatus, translateAll } from './gemini.js';
+import { SCENE, buildPrompt, parseReply, doneCount, remaining, assemble } from './gemini-prompt.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
 
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.2.0';
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
@@ -529,7 +531,7 @@ async function viewEditor(id, params) {
   const common = `${T('undo', icon('undo'), 'Hoàn tác')}${T('redo', icon('redo'), 'Làm lại')}<span class="sep"></span>${T('scene', '✱✱✱', 'Ngắt cảnh * * *')}${T('b', '<b>B</b>', 'In đậm')}${T('i', '<i>I</i>', 'In nghiêng')}`;
   const renderTools = () => {
     if (isDich) {
-      tools.innerHTML = prevNext + (ta ? `${common}${T('note', icon('note'), 'Ghi chú dịch giả')}${tab === 'dich' ? T('gocline', 'Gốc', 'Hiện đoạn gốc tương ứng') : ''}${T('find', icon('search'), 'Tìm và thay')}` : '');
+      tools.innerHTML = prevNext + (tab === 'gocedit' ? '' : T('gemini', 'Gemini', 'Dịch bằng Gemini')) + (ta ? `${common}${T('note', icon('note'), 'Ghi chú dịch giả')}${tab === 'dich' ? T('gocline', 'Gốc', 'Hiện đoạn gốc tương ứng') : ''}${T('find', icon('search'), 'Tìm và thay')}` : '');
     } else {
       tools.innerHTML = `${T('focus', icon('focus'), 'Tập trung')}${common}${T('dash', '—', 'Gạch thoại')}${T('quote', '“ ”', 'Ngoặc kép')}${T('outline', icon('list'), 'Dàn ý')}${T('find', icon('search'), 'Tìm và thay')}<span class="sep"></span>${prevNext}`;
     }
@@ -545,6 +547,7 @@ async function viewEditor(id, params) {
     if (k === 'focus') return enterFocus();
     if (k === 'outline') return outlineSheet();
     if (k === 'find') return findSheet();
+    if (k === 'gemini') return geminiSheet();
     if (!ta) return;
     if (k === 'undo') { ta.focus(); document.execCommand('undo'); return; }
     if (k === 'redo') { ta.focus(); document.execCommand('redo'); return; }
@@ -595,6 +598,95 @@ async function viewEditor(id, params) {
       s.close(); ta.focus(); ta.select(); insert(nv);
       toast(`Đã thay ${n} chỗ.`);
     };
+  };
+
+  // ----- Dịch bằng Gemini -----
+  const geminiSheet = async () => {
+    await flush();
+    if (!paragraphs(c.goc).length) return toast('Chương này chưa có bản gốc.');
+    const total = doneCount(c.goc), have = doneCount(c.dich);
+    const canResume = have > 0 && have < total;
+    const ac = new AbortController();
+    let running = false;
+    const s = sheet(`<h3>Dịch bằng Gemini</h3>
+      <div class="field"><label>Ghi chú cho cả bộ truyện: tên riêng, xưng hô, thuật ngữ</label><textarea class="inp" name="notes" rows="3" placeholder="林雪 = Lâm Tuyết (cô)">${esc(story.geminiNotes || '')}</textarea></div>
+      ${canResume ? `<div class="field"><label>Đã có ${have}/${total} đoạn</label><div class="seg"><button class="on" data-m="resume">Dịch tiếp từ đoạn ${have + 1}</button><button data-m="all">Dịch lại cả chương</button></div></div>` : ''}
+      <div class="g-body"><p class="small muted">Đang tìm cầu nối Gemini trên máy này…</p></div>`, { onClose: () => ac.abort() });
+    cleanup.push(() => s.close());
+    const box = s.el.querySelector('.g-body'), notesEl = s.el.querySelector('[name=notes]');
+    let resume = canResume;
+    s.el.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { if (running) return; resume = b.dataset.m === 'resume'; s.el.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b)); }; });
+
+    // Tiêu đề chỉ được dịch khi còn trống hoặc là tên mặc định "Chương N".
+    const plan = () => {
+      const rest = remaining(c.goc, resume ? have : 0);
+      const withTitle = !resume && !!c.titleGoc.trim() && /^(Chương\s*[\d.]+)?$/.test(c.title.trim());
+      return { rest, withTitle, before: resume ? c.dich : '', items: [...(withTitle ? [c.titleGoc.trim()] : []), ...rest.filter((p) => p !== SCENE)] };
+    };
+    const saveNotes = async () => { const v = notesEl.value.trim(); if (v !== (story.geminiNotes || '')) await S.updateStory(story, { geminiNotes: v }); return v; };
+    const confirmReplace = async () => resume || !have || ask('Thay bản dịch hiện có? Bản cũ được lưu vào Lịch sử phiên bản trước khi thay.', [{ label: 'Huỷ', value: false }, { label: 'Thay', value: true, kind: 'pri' }]);
+    const keepOld = async () => { if (c.dich.trim()) await S.commitChapter(c); };
+    const apply = async (p, done) => {
+      if (!done.length) return;
+      const patch = { dich: assemble(p.rest, p.withTitle ? done.slice(1) : done, p.before) };
+      if (p.withTitle) patch.title = done[0];
+      if (c.status === 'Chưa dịch') patch.status = 'Đang dịch';
+      await S.saveDraft(c, patch);
+    };
+    const refresh = () => { if (wrap.isConnected) { tab = 'dich'; renderTab(); updateLabel(); } };
+
+    const showBridge = () => {
+      box.innerHTML = '<button class="btn pri block" data-g="run">Dịch</button>';
+      box.querySelector('button').onclick = async () => {
+        if (!(await confirmReplace()) || ac.signal.aborted) return;
+        const notes = await saveNotes();
+        const p = plan();
+        if (!p.items.length) return toast('Không còn đoạn nào để dịch.');
+        await keepOld();
+        running = true; notesEl.disabled = true;
+        box.innerHTML = '<div class="progress"><i style="width:0"></i></div><p class="small muted" role="status"></p><button class="btn block">Dừng và giữ phần đã dịch</button>';
+        const note = box.querySelector('p');
+        const show = (n) => { box.querySelector('i').style.width = (n / p.items.length) * 100 + '%'; note.textContent = `Đã dịch ${n}/${p.items.length} đoạn. Giữ màn hình này mở.`; };
+        show(0);
+        box.querySelector('button').onclick = () => s.close();
+        const prev = resume ? paragraphs(c.dich).filter((x) => x !== SCENE).slice(-2) : [];
+        let n = 0, error = '';
+        // Lưu ngay sau mỗi phần, để đóng trang giữa chừng vẫn không mất.
+        let saving = Promise.resolve();
+        try {
+          await translateAll(p.items, { notes, prev, signal: ac.signal, onProgress: (done) => { n = done.length; show(n); const copy = [...done]; saving = saving.then(() => apply(p, copy)); } });
+        } catch (e) { if (!ac.signal.aborted) error = e.message; }
+        await saving;
+        s.close(); refresh();
+        if (error) await ask(`${error}${n ? ` Đã giữ ${n} đoạn dịch xong; mở lại Gemini để dịch tiếp.` : ''}`, [{ label: 'Đóng', value: true, kind: 'pri' }], 'Chưa dịch xong');
+        else toast(n === p.items.length ? 'Đã dịch xong. Đọc lại rồi bấm Lưu.' : `Đã dừng, giữ ${n} đoạn.`);
+      };
+    };
+    const showManual = () => {
+      box.innerHTML = `<div class="alert"><div class="grow">Không thấy cầu nối Gemini trên máy này. Trên máy tính, chạy <b>tools/gemini-bridge.bat</b> rồi bấm Thử lại. Trên điện thoại, dùng cách chép và dán bên dưới.</div><button class="btn sm" data-g="retry">Thử lại</button></div>
+        <div class="row" style="margin:10px 0"><button class="btn" data-g="copy">1. Chép nội dung</button><a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">2. Mở Gemini</a></div>
+        <div class="field"><label>3. Dán câu trả lời của Gemini vào đây</label><textarea class="inp" name="reply" rows="4"></textarea></div>
+        <button class="btn pri block" data-g="use">Đưa vào bản dịch</button>`;
+      box.onclick = async (e) => {
+        const g = e.target.closest('[data-g]')?.dataset.g;
+        if (g === 'retry') return detect();
+        if (g === 'copy') {
+          const text = buildPrompt({ items: plan().items, notes: notesEl.value });
+          try { await navigator.clipboard.writeText(text); toast('Đã chép. Dán vào Gemini.'); } catch { toast('Trình duyệt không cho chép.'); }
+          return saveNotes();
+        }
+        if (g === 'use') {
+          const p = plan();
+          let done;
+          try { done = parseReply(box.querySelector('[name=reply]').value, p.items.length); } catch (err) { return toast(err.message); }
+          if (!(await confirmReplace())) return;
+          await saveNotes(); await keepOld(); await apply(p, done);
+          s.close(); refresh(); toast('Đã đưa vào bản dịch. Đọc lại rồi bấm Lưu.');
+        }
+      };
+    };
+    const detect = async () => { box.onclick = null; const st = await bridgeStatus(); if (!ac.signal.aborted) (st ? showBridge : showManual)(); };
+    detect();
   };
 
   // ----- Nội dung theo tab -----
