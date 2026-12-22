@@ -167,7 +167,9 @@
         out += mark; node.childNodes.forEach(walk); out += mark;
         return;
       }
-      const block = BLOCK.test(tag);
+      const display = getComputedStyle(node).display;
+      if (display === 'none') return;
+      const block = BLOCK.test(tag) || /^(block|flex|grid|list-item|table)/.test(display);
       if (block) nl();
       node.childNodes.forEach(walk);
       if (block) nl();
@@ -182,6 +184,20 @@
     const name = squash(skill);
     return slug(left) === slug(skill) || left === squash(text) || left === name + squash(text);
   };
+
+  /** Tìm phần chữ của câu trả lời: {text, from}. from rỗng là chưa tìm thấy. */
+  function readAnswer(el) {
+    for (const s of UI.responseText) {
+      const best = [...el.querySelectorAll(s)].filter((n) => !n.closest(UI.ignore))
+        .map(readText).sort((a, b) => b.length - a.length)[0];
+      if (!best) continue;
+      const canvas = find(UI.canvas);
+      const doc = canvas ? readText(canvas) : '';
+      return doc.length > best.length ? { text: doc, from: 'canvas' } : { text: best, from: s };
+    }
+    return { text: '', from: '' };
+  }
+  let lastRead = '';
 
   // ---------- Lệnh từ app ----------
   const commands = {
@@ -238,16 +254,15 @@
     poll({ job: id, part }) {
       if (!job || job.id !== id || job.part !== part) return { ok: false, code: 'lost' };
       const el = responses().filter((r) => !job.seen.has(r)).pop();
-      let body = null;
-      if (el) for (const s of UI.responseText) if ((body = el.querySelector(s))) break;
-      return {
-        ok: true,
-        generating: generating(),
-        answered: !!el,
-        done: !!(el && find(UI.responseDone, el)),
-        text: body ? readText(body) : '',
-        hidden: document.hidden,
-      };
+      const { text, from } = el ? readAnswer(el) : { text: '', from: '' };
+      const state = { generating: generating(), done: !!(el && find(UI.responseDone, el)) };
+      const now = `${el ? 'có' : 'chưa có'} câu trả lời, đọc từ: ${from || 'chưa thấy chữ'}, ${state.generating ? 'đang viết' : 'không viết'}, ${state.done ? 'đã xong' : 'chưa thấy dấu xong'}`;
+      if (now !== lastRead) {
+        lastRead = now;
+        const tags = el && !from ? `; các thẻ: ${[...new Set([...el.querySelectorAll('*')].map((n) => n.tagName.toLowerCase()).filter((t) => t.includes('-')))].slice(0, 15).join(' ')}` : '';
+        note(`${now}, ${text.length} ký tự${tags}`);
+      }
+      return { ok: true, ...state, answered: !!el, text, hidden: document.hidden };
     },
 
     trace: () => ({ ok: true, steps }),

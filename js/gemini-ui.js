@@ -3,7 +3,7 @@ import { esc, sheet, ask, toast } from './ui.js';
 import { countWords } from './splitter.js';
 import {
   GEMINI_DEFAULTS, GUIDE_URL, cleanSkill, formatLike, buildPrompt,
-  callExtension, pingExtension, runJob, errorText, extOutdated, MIN_EXT,
+  callExtension, pingExtension, runJob, steadyWait, errorText, extOutdated, MIN_EXT,
 } from './gemini.js';
 
 export function geminiSettingsSheet(settings, save, onClose) {
@@ -108,7 +108,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
     let answer = null;
     try {
       answer = await runJob({
-        call: callExtension, goc, settings, byText, signal: ctl.signal,
+        call: callExtension, goc, settings, byText, signal: ctl.signal, sleep: steadyWait,
         onProgress: (p) => { prog = p; render(); },
       });
     } catch (err) {

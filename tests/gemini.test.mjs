@@ -91,7 +91,7 @@ test('thông báo lỗi nói rõ phần giao diện bị thiếu', () => {
 });
 
 test('nhận ra tiện ích bản cũ', () => {
-  assert.equal(extOutdated('0.1.3'), true);
-  assert.equal(extOutdated('0.1.4'), false);
+  assert.equal(extOutdated('0.1.4'), true);
+  assert.equal(extOutdated('0.1.5'), false);
   assert.equal(extOutdated('0.1.10'), false);
 });
