@@ -19,7 +19,7 @@ Tiện ích mở trang gemini.google.com bằng tài khoản bạn đang đăng 
 
 ## Dùng
 1. Mở một chương dịch, bấm **Gemini** ở thanh công cụ, rồi dán bản gốc. App tự gửi đi. Dán bản gốc vào tab Bản dịch của chương mới, hoặc nhập một chương gốc ở mục Nhập bản thảo, cũng tự gửi.
-2. Một cửa sổ Gemini riêng mở ra. **Đừng đóng, thu nhỏ hay gõ vào cửa sổ đó** khi đang chạy.
+2. Gemini chạy trong một cửa sổ riêng được thu nhỏ, và chỉ hiện lên khi cần (chưa đăng nhập, không chọn được kỹ năng, đợi quá lâu). **Đừng đóng cửa sổ đó** khi đang chạy. Muốn luôn nhìn thấy, tắt “Chạy Gemini ngầm” trong Cài đặt Gemini.
 3. Khi xong, bản dịch được dán vào tab Bản dịch. Đọc lại rồi bấm **Lưu**.
 
 Chương được gửi trong một lần. Ô chat Gemini nhận khoảng 32.000 ký tự một lần; dài hơn thì app báo để bạn tách chương. Chương rất dài cũng có thể bị Gemini dịch thiếu đoạn; app đếm số đoạn và báo khi lệch với bản gốc.

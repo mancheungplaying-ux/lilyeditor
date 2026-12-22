@@ -6,9 +6,10 @@ export const GEMINI_DEFAULTS = {
   geminiPrompt: 'Dịch đoạn truyện dưới đây sang tiếng Việt. Chỉ trả về bản dịch, không thêm lời dẫn hay nhận xét. Giữ nguyên số đoạn, mỗi đoạn cách nhau một dòng trống.',
   geminiUrl: 'https://gemini.google.com/app',
   geminiAuto: true,
+  geminiQuiet: true,
 };
 /** Bản tiện ích thấp nhất chạy đúng với app này. */
-export const MIN_EXT = '0.1.5';
+export const MIN_EXT = '0.1.6';
 export const extOutdated = (v) => String(v || '0').localeCompare(MIN_EXT, 'en', { numeric: true }) < 0;
 export const GUIDE_URL = 'https://github.com/mancheungplaying-ux/lilyeditor/blob/main/extension/README.md';
 
@@ -85,7 +86,7 @@ export async function steadyWait(ms) {
   await Promise.race([wait(ms).then(() => { ok = true; }), callExtension('sleep', { ms }, ms + 5000).then((r) => { ok = r.ok; })]);
   if (!ok) await wait(ms);
 }
-export const TIMES = { poll: 1000, open: 45000, idle: 300000, stable: 3, stableUnsure: 10 };
+export const TIMES = { poll: 1000, open: 45000, idle: 300000, openQuiet: 15000, idleQuiet: 90000, stable: 3, stableUnsure: 10 };
 
 /**
  * Gửi nguyên bản gốc trong một lần và đợi bản dịch.
@@ -113,31 +114,42 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
       while (busy) {
         await sleep(times.poll);
         const r = busy && await call('trace');
-        if (busy && r?.ok) onProgress({ stage: 'send', step: r.steps.at(-1)?.text });
+        if (busy && r?.steps) onProgress({ stage: 'send', step: r.steps.at(-1)?.text });
       }
     })();
     return settled;
   };
+  // Chạy ngầm: cửa sổ Gemini thu nhỏ, chỉ hiện lên khi có bước không chạy được lúc ẩn.
+  let quiet = !!settings.geminiQuiet;
+  const reveal = async () => { quiet = false; await must('show'); await sleep(times.poll); };
   let sent = false;
   try {
     onProgress({ stage: 'open' });
     check();
-    await must('open', { url: settings.geminiUrl || GEMINI_DEFAULTS.geminiUrl });
+    await must('open', { url: settings.geminiUrl || GEMINI_DEFAULTS.geminiUrl, quiet });
     for (let waited = 0; ; waited += times.poll) {
       await sleep(times.poll);
       check();
       const r = await call('ready');
       if (r?.ok) break;
       onProgress({ stage: 'open', step: `Đợi trang Gemini (${Math.round((waited + times.poll) / 1000)} giây)` });
+      // Chưa đăng nhập thì cần người dùng thao tác trên cửa sổ đó.
+      if (quiet && (r?.code === 'login' || waited >= times.openQuiet)) await reveal();
       if (r?.code !== 'loading' || waited >= times.open) throw jobError(r?.code || 'internal', r?.detail);
     }
 
     onProgress({ stage: 'send' });
     // Cửa sổ bị che thì Chrome không vẽ bảng chọn kỹ năng, nên đưa lên trước khi điền.
-    if ((await must('ready')).hidden) { await must('show'); await sleep(times.poll / 2); }
+    if (!quiet && (await must('ready')).hidden) { await must('show'); await sleep(times.poll / 2); }
     check();
     sent = true;
-    const { picked } = await watchSteps(must('submit', { ...ref, skill: byText ? '' : skill, text: buildPrompt({ prompt: settings.geminiPrompt, skill, byText }, goc) }));
+    const message = { ...ref, skill: byText ? '' : skill, text: buildPrompt({ prompt: settings.geminiPrompt, skill, byText }, goc) };
+    const { picked } = await watchSteps(must('submit', { ...message, needSkill: quiet }).catch(async (err) => {
+      if (err.code !== 'need-show') throw err;
+      await reveal();
+      check();
+      return must('submit', message);
+    }));
     let last = '', same = 0, idle = 0;
     for (;;) {
       check();
@@ -147,7 +159,14 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
       if (r.text !== last) { last = r.text; same = 0; idle = 0; } else { same++; idle += times.poll; }
       onProgress({ stage: 'wait', text: r.text, hidden: r.hidden, noSkill: picked === false && !byText && !!skill });
       // Không thấy dấu hiệu "đã xong" của Gemini thì chờ chữ đứng yên lâu hơn cho chắc.
-      if (r.text && same >= (r.done && !r.generating ? times.stable : times.stableUnsure) && (r.done || !r.generating)) break;
+      if (r.text && same >= (r.done && !r.generating ? times.stable : times.stableUnsure) && (r.done || !r.generating)) {
+        // Lúc ẩn, trang có thể chưa vẽ hết câu trả lời: thấy thiếu thì hiện cửa sổ lên và đọc lại.
+        const whole = r.done && paragraphs(r.text).length >= paragraphs(goc).length * 0.9;
+        if (!quiet || !r.hidden || whole) break;
+        await reveal();
+        same = 0;
+      }
+      if (quiet && r.hidden && idle >= times.idleQuiet) await reveal();
       if (idle >= times.idle) throw jobError('no-response');
     }
     sent = false;

@@ -12,6 +12,7 @@ export function geminiSettingsSheet(settings, save, onClose) {
     <div class="field"><label>Tên kỹ năng (Skill) dịch truyện trong Gemini</label><input class="inp" name="geminiSkill" placeholder="ví dụ: dich-truyen" value="${esc(settings.geminiSkill)}" autocapitalize="off" spellcheck="false"></div>
     <p class="small muted">Gõ đúng tên hiện ra khi bạn gõ / (hoặc @) trong ô chat Gemini. Google đã thay Gem bằng Skill từ 17/12/2026; Gem cũ được tự chuyển thành kỹ năng, xem ở mục Skills của Gemini.</p>
     <label class="row small" style="margin-bottom:10px"><input type="checkbox" name="geminiAuto" ${settings.geminiAuto ? 'checked' : ''}> Dán hoặc nhập bản gốc vào chương chưa dịch thì tự gửi sang Gemini</label>
+    <label class="row small" style="margin-bottom:10px"><input type="checkbox" name="geminiQuiet" ${settings.geminiQuiet ? 'checked' : ''}> Chạy Gemini ngầm (cửa sổ thu nhỏ, chỉ hiện lên khi cần)</label>
     <div class="field"><label>Lời nhắc gửi kèm</label><textarea class="inp" name="geminiPrompt" rows="4">${esc(settings.geminiPrompt)}</textarea></div>
     <div class="field"><label>Địa chỉ mở Gemini (nhiều tài khoản: dùng dạng gemini.google.com/u/1/app)</label><input class="inp" type="url" name="geminiUrl" value="${esc(settings.geminiUrl)}"></div>
     <button class="btn pri block" data-a="ok">Xong</button>`, { onClose });
@@ -63,7 +64,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
       main.innerHTML = `${info}<p role="status"><b>${stage}</b>${prog.text ? ` đã nhận ${countWords(prog.text).toLocaleString('vi-VN')} chữ` : prog.step ? `<br><span class="small muted">${esc(prog.step)}</span>` : ''}</p>
         ${prog.text ? `<p class="small muted g-peek">${esc(prog.text.slice(-160))}</p>` : ''}
         ${prog.noSkill ? `<p class="small muted">${esc(NO_SKILL(skill))}</p>` : ''}
-        ${prog.hidden ? '<p class="small muted">Cửa sổ Gemini đang bị che. Nếu thấy đứng yên lâu, bấm “Hiện Gemini”.</p>' : ''}
+        ${prog.hidden && !settings.geminiQuiet ? '<p class="small muted">Cửa sổ Gemini đang bị che. Nếu thấy đứng yên lâu, bấm “Hiện Gemini”.</p>' : ''}
         <div class="row"><button class="btn danger" data-a="stop">Dừng</button><button class="btn" data-a="show">Hiện Gemini</button>${logBtn}</div>`;
       return;
     }
