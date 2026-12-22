@@ -21,9 +21,10 @@ Mở http://localhost:8123. Trên điện thoại: đặt thư mục `app/` lên
 - **Đăng và xuất**: xuất .txt/.md (truyện dịch chỉ xuất bản dịch), sao lưu/khôi phục .json (gộp hoặc thay), thùng rác, cài đặt (giao diện, cỡ chữ, gõ tắt).
 
 - **Dịch bằng Gemini**: dán bản gốc vào chương chưa dịch (hoặc bấm nút **Gemini**) → tự chia phần, gọi kỹ năng dịch truyện của bạn trên gemini.google.com qua tiện ích Chrome/Edge, dán bản dịch về. Có nút Dừng, dịch tiếp từ phần dở, và cách làm tay (sao chép/dán) khi không có tiện ích. Cài đặt và **rủi ro cần biết**: xem [extension/README.md](extension/README.md).
+- **Đồng bộ máy tính và điện thoại** qua Supabase: đăng nhập cùng tài khoản, tự gộp khi hai máy cùng sửa. Xem [supabase/README.md](supabase/README.md).
 
 ## Chưa có (các giai đoạn sau)
-Sổ tay nhân vật/thuật ngữ và các kiểm tra theo sổ tay (tên, xưng hô, thuật ngữ, con số), Kiểm tra hoàn chỉnh 8 quy tắc, soát chính tả; Sơ đồ nhân vật/sự kiện, Tiêu chí; kéo thả chương; xuất .docx; đăng lên lilyholic.top; đồng bộ điện thoại–máy tính.
+Sổ tay nhân vật/thuật ngữ và các kiểm tra theo sổ tay (tên, xưng hô, thuật ngữ, con số), Kiểm tra hoàn chỉnh 8 quy tắc, soát chính tả; Sơ đồ nhân vật/sự kiện, Tiêu chí; kéo thả chương; xuất .docx; đăng lên lilyholic.top.
 
 ## Cấu trúc
 - `index.html`, `manifest.webmanifest`, `sw.js` (chạy khi mất mạng), `icons/`
@@ -32,6 +33,7 @@ Sổ tay nhân vật/thuật ngữ và các kiểm tra theo sổ tay (tên, xưn
 - `js/store.js` — bộ truyện, chương, phiên bản, thùng rác, nhập/xuất, sao lưu; `js/db.js` — IndexedDB
 - `js/splitter.js` — tách chương; `js/checks.js` — kiểm tra Tổng quát
 - `js/gemini.js` — chia phần, điều khiển tiện ích, ghép kết quả; `js/gemini-ui.js` — bảng dịch và cài đặt Gemini
+- `js/sync.js` — gửi, nhận; `js/sync-merge.js` — gộp khi trùng; `js/sync-config.js` — địa chỉ Supabase; `supabase/schema.sql` — bảng và quyền
 - `extension/` — tiện ích trình duyệt; mọi bộ chọn giao diện Gemini nằm ở `extension/gemini-selectors.js`
 - `samples/` — bản sao tệp mẫu để thử trong ứng dụng
 - `tests/` — kiểm thử: `node --test tests/*.test.mjs`

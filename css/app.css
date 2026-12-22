@@ -37,6 +37,7 @@ main{flex:1;padding:var(--pad);padding-bottom:calc(var(--nav) + 24px + env(safe-
 .ib svg{width:22px;height:22px}
 .ib:active{background:var(--s2)}
 .btn{min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--olx);background:none;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn svg{width:18px;height:18px;flex:none}
 .btn.pri{background:var(--p);color:var(--onp);border-color:var(--p)}
 .btn.tonal{background:var(--pc);border-color:transparent}
 .btn.danger{color:var(--err);border-color:var(--err)}

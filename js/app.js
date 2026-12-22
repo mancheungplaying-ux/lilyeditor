@@ -6,8 +6,9 @@ import { overview, paragraphRange } from './checks.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
 import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
+import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
@@ -41,6 +42,7 @@ const MODE_NAME = { dich: 'Dịch truyện', viet: 'Viết truyện' };
 const app = document.getElementById('app');
 let leaveGuard = null;
 let cleanup = [];
+let cleanupLater = []; // đăng ký trong lúc dựng trang, trước khi gọi shell()
 let skipGuard = false;
 let currentHash = location.hash;
 
@@ -58,8 +60,10 @@ window.addEventListener('hashchange', async () => {
 
 function shell({ top, body, nav = 'lib', fab = null, editor = false }) {
   for (const f of cleanup) f();
-  cleanup = [];
+  cleanup = cleanupLater;
+  cleanupLater = [];
   leaveGuard = null;
+  Sync.setOpenDoc(null);
   document.body.className = editor ? 'editor-view' : '';
   app.innerHTML = '';
   const topEl = h(`<header class="top">${top}</header>`);
@@ -402,7 +406,9 @@ async function viewEditor(id, params) {
   updateLabel();
 
   const fieldFor = () => (tab === 'dich' ? 'dich' : tab === 'gocedit' ? 'goc' : 'content');
-  const flush = async () => {
+  let saving = 0; // đang ghi xuống máy: đồng bộ không được chen vào
+  const guard = async (fn) => { saving++; try { return await fn(); } finally { saving--; } };
+  const flush = () => guard(async () => {
     if (!pending) return;
     pending = false; clearTimeout(timer);
     const patch = {};
@@ -412,9 +418,31 @@ async function viewEditor(id, params) {
     await S.saveDraft(c, patch);
     if (!isDich) { const w = countWords(c.content); await S.addTodayWords(w - lastWords); lastWords = w; }
     updateLabel();
-  };
+  });
   const schedule = () => { pending = true; lbl.textContent = 'Đang lưu nháp…'; clearTimeout(timer); timer = setTimeout(flush, 700); };
-  const commit = async () => { await flush(); await S.commitChapter(c); updateLabel(); toast('Đã lưu một phiên bản chính thức.'); };
+  const commit = async () => { await flush(); await guard(() => S.commitChapter(c)); updateLabel(); toast('Đã lưu một phiên bản chính thức.'); };
+
+  // Bản sửa từ máy khác tới khi chương đang mở.
+  Sync.setOpenDoc({
+    id: c.id,
+    get: () => (pending || saving ? null : c),
+    apply: (rec) => {
+      const before = taField && c[taField], title = taField === 'goc' ? 'titleGoc' : 'title';
+      Object.assign(c, rec);
+      if (!isDich) lastWords = countWords(c.content);
+      updateLabel();
+      if (!ta) return renderTab();
+      if (c[taField] !== before) {
+        const pos = ta.selectionStart, y = window.scrollY;
+        ta.value = c[taField] || '';
+        ta.setSelectionRange(pos, pos);
+        autosize(); window.scrollTo(0, y);
+        toast('Chương này vừa được cập nhật từ máy khác.');
+      }
+      const ti = wrap.querySelector('.ed-title');
+      if (ti && ti.value !== c[title]) ti.value = c[title];
+    },
+  });
 
   leaveGuard = async () => {
     await flush();
@@ -583,8 +611,8 @@ async function viewEditor(id, params) {
       onResult: async (text, { done, total }) => {
         await flush();
         const old = !!c.dich.trim();
-        if (old) await S.commitChapter(c); // giữ bản dịch cũ trong Lịch sử phiên bản
-        await S.saveDraft(c, { dich: text, ...(c.status === 'Chưa dịch' ? { status: 'Đang dịch' } : {}) });
+        if (old) await guard(() => S.commitChapter(c)); // giữ bản dịch cũ trong Lịch sử phiên bản
+        await guard(() => S.saveDraft(c, { dich: text, ...(c.status === 'Chưa dịch' ? { status: 'Đang dịch' } : {}) }));
         tab = 'dich'; renderTab(); updateLabel(); window.scrollTo(0, 0);
         toast(`Đã dán ${done < total ? `${done}/${total} phần` : 'bản dịch từ Gemini'}.${old ? ' Bản cũ nằm trong Lịch sử phiên bản.' : ' Bấm Lưu để chốt.'}`);
       },
@@ -629,7 +657,7 @@ async function viewEditor(id, params) {
   // ----- Nội dung theo tab -----
   const renderTab = () => {
     if (pending) flush();
-    ta = null;
+    ta = null; taField = null;
     if (gocStrip) { gocStrip.remove(); gocStrip = null; }
     body.querySelectorAll('.ed-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab || (tab === 'gocedit' && b.dataset.t === 'goc')));
     if (isDich) {
@@ -731,15 +759,15 @@ async function viewEditor(id, params) {
     const vs = await S.listVersions(c.id);
     const s = sheet(`<h3>Lịch sử phiên bản</h3>${vs.length ? '' : '<p class="muted">Chưa có phiên bản nào. Bấm “Lưu” để tạo phiên bản chính thức.</p>'}<div class="list">${vs.map((v) => {
       const txt = isDich ? v.snapshot.dich : v.snapshot.content;
-      return `<button class="item" data-v="${v.id}"><div class="grow"><div class="t">${fmtDate(v.at)}</div><div class="m">${countWords(txt).toLocaleString('vi-VN')} chữ · ${esc(paragraphs(txt)[0] || '(trống)')}</div></div></button>`;
+      return `<button class="item" data-v="${v.id}"><div class="grow"><div class="t">${fmtDate(v.at)}${v.conflict ? ' · bản bị trùng khi đồng bộ' : ''}</div><div class="m">${countWords(txt).toLocaleString('vi-VN')} chữ · ${esc(paragraphs(txt)[0] || '(trống)')}</div></div></button>`;
     }).join('')}</div>`);
     s.el.querySelector('.list').onclick = async (e) => {
       const it = e.target.closest('[data-v]'); if (!it) return;
       const v = vs.find((x) => x.id === it.dataset.v);
       const ok = await ask(`Khôi phục bản lưu lúc ${fmtDate(v.at)}? Bản hiện tại sẽ được lưu thành một phiên bản trước khi thay.`, [{ label: 'Huỷ', value: false }, { label: 'Khôi phục', value: true, kind: 'pri' }]);
       if (!ok) return;
-      if (c.dirty) await S.commitChapter(c);
-      await S.restoreVersion(c, v);
+      if (c.dirty) await guard(() => S.commitChapter(c));
+      await guard(() => S.restoreVersion(c, v));
       s.close(); updateLabel(); renderTab(); toast('Đã khôi phục. Bấm Lưu để chốt.');
     };
   };
@@ -903,6 +931,45 @@ function exportSheet(story) {
   };
 }
 
+// Khung đăng nhập và trạng thái đồng bộ.
+function syncLine() {
+  const st = Sync.state;
+  if (st.status === 'syncing') return 'Đang đồng bộ…';
+  if (st.status === 'error') return `⚠ ${Sync.syncErrorText(st.error)}`;
+  const at = st.lastAt ? `Đã đồng bộ lúc ${fmtTime(st.lastAt)}` : 'Chưa đồng bộ lần nào từ khi mở app';
+  return at + (st.waiting ? ` · còn ${st.waiting} mục chờ gửi` : '');
+}
+function bindSyncBox(box) {
+  let shown = null;
+  const render = () => {
+    const st = Sync.state;
+    const view = !st.configured ? 'none' : st.email ? 'in' : 'out';
+    if (view === shown) { const l = box.querySelector('.syncline'); if (l && view === 'in') l.textContent = syncLine(); return; }
+    shown = view;
+    box.innerHTML = view === 'none' ? '<div class="card small muted">Đồng bộ giữa máy tính và điện thoại chưa được thiết lập.</div>'
+      : view === 'in' ? `<div class="card small"><b>${esc(st.email)}</b><div class="syncline muted" role="status">${esc(syncLine())}</div>
+          <div class="muted">Lịch sử phiên bản và cài đặt lưu riêng ở từng máy.</div></div>
+          <div class="row"><button class="btn pri" type="button" data-s="now">Đồng bộ ngay</button><button class="btn" type="button" data-s="out">Đăng xuất</button></div>`
+        : `<form class="card"><p class="small" style="margin:0 0 8px">${st.error ? esc(Sync.syncErrorText(st.error)) : 'Đăng nhập cùng một tài khoản trên máy tính và điện thoại để đồng bộ truyện.'}</p>
+          <div class="field"><label>Email<input class="inp" name="email" type="email" autocomplete="username" required></label></div>
+          <div class="field"><label>Mật khẩu<input class="inp" name="password" type="password" autocomplete="current-password" required></label></div>
+          <button class="btn pri">Đăng nhập và đồng bộ</button></form>`;
+  };
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, b = f.querySelector('button');
+    b.disabled = true;
+    try { await Sync.signIn(f.email.value.trim(), f.password.value); toast('Đã bật đồng bộ.'); } catch (err) { b.disabled = false; f.querySelector('p').textContent = Sync.syncErrorText(err.code); }
+  });
+  box.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-s]')?.dataset.s;
+    if (a === 'now') Sync.syncNow();
+    if (a === 'out' && await ask('Đăng xuất? Dữ liệu vẫn ở lại trên máy này, nhưng sẽ không đồng bộ nữa.', [{ label: 'Huỷ', value: false }, { label: 'Đăng xuất', value: true, kind: 'pri' }])) Sync.signOut();
+  });
+  render();
+  cleanupLater.push(Sync.onSync(render));
+}
+
 async function viewIO() {
   applyTheme();
   const stories = await S.listStories();
@@ -919,7 +986,8 @@ async function viewIO() {
     <div class="card small muted">Sẽ có ở giai đoạn 4: chọn chương, bấm “Gửi lên website”; chương vào hàng chờ Xác nhận trên website, chưa công khai.</div>
 
     <div class="section">Đồng bộ và sao lưu</div>
-    <div class="card small">Chưa bật đồng bộ: dữ liệu đang lưu trên máy này${persisted ? ' (trình duyệt đã cho phép lưu lâu dài)' : ''}${est ? ` · đang dùng ${(est.usage / 1048576).toFixed(1)} MB` : ''}. Trong lúc chờ, tải bản sao lưu để chuyển sang máy khác.</div>
+    <div class="syncbox"></div>
+    <div class="card small">Dữ liệu ${Sync.state.email ? 'có một bản trên máy này' : 'chỉ đang lưu trên máy này'}${persisted ? ' (trình duyệt đã cho phép lưu lâu dài)' : ''}${est ? ` · đang dùng ${(est.usage / 1048576).toFixed(1)} MB` : ''}. Nên thỉnh thoảng tải bản sao lưu để phòng mất dữ liệu.</div>
     <div class="row"><button class="btn pri" data-a="backup">Tải bản sao lưu (.json)</button><button class="btn" data-a="restore">Khôi phục từ bản sao lưu</button></div>
 
     <div class="section">Thùng rác (giữ 30 ngày)</div>
@@ -965,12 +1033,13 @@ async function viewIO() {
       const f = await pickFile('.json,application/json'); if (!f) return;
       let data;
       try { data = JSON.parse(f.text); } catch { return toast('Tệp không đọc được.'); }
-      const mode = await ask('Gộp bản sao lưu vào dữ liệu đang có, hay thay toàn bộ?', [{ label: 'Huỷ', value: null }, { label: 'Thay toàn bộ', value: 'replace' }, { label: 'Gộp', value: 'merge', kind: 'pri' }]);
+      const mode = await ask(`Gộp bản sao lưu vào dữ liệu đang có, hay thay toàn bộ?${Sync.state.email ? ' Đang bật đồng bộ: thay toàn bộ sẽ thay luôn dữ liệu ở các máy khác.' : ''}`, [{ label: 'Huỷ', value: null }, { label: 'Thay toàn bộ', value: 'replace' }, { label: 'Gộp', value: 'merge', kind: 'pri' }]);
       if (!mode) return;
       try { await S.importBackup(data, { replace: mode === 'replace' }); } catch (err) { return toast(err.message); }
       toast('Đã khôi phục bản sao lưu.'); viewIO();
     }
   };
+  bindSyncBox(body.querySelector('.syncbox'));
   body.querySelector('[name=abbrev]').oninput = (e) => { settings.abbrev = e.target.value; saveSettings(); };
   body.querySelectorAll('input[type=checkbox]').forEach((i) => { i.onchange = () => { settings[i.name] = i.checked; saveSettings(); }; });
   const { top } = shell({ top: `<h1>Đăng và xuất</h1>${themeBtn}`, body, nav: 'io' });
@@ -978,6 +1047,14 @@ async function viewIO() {
 }
 
 // ---------- Khởi động ----------
+Sync.onSync((e) => {
+  if (e.type === 'signed-out') toast(Sync.syncErrorText('signed-out'), { label: 'Đăng nhập', run: () => go('#/io') });
+  if (e.type !== 'changed') return;
+  if (e.conflicts.length) toast(`“${e.conflicts[0]}” được sửa ở cả hai máy${e.conflicts.length > 1 ? ` (và ${e.conflicts.length - 1} chương khác)` : ''}. Đã giữ bản mới hơn, bản kia nằm trong Lịch sử phiên bản.`);
+  // Vẽ lại danh sách, trừ khi đang soạn, đang nhập liệu hoặc đang mở bảng.
+  if (/^(#\/?|#\/story\/[^/]+)?$/.test(location.hash) && !document.querySelector('.scrim') && !document.activeElement?.matches('input,textarea,select')) { const y = window.scrollY; route().then(() => window.scrollTo(0, y)); }
+});
+Sync.startSync().catch((err) => console.error(err));
 applyTheme();
 S.purgeOldTrash().catch(() => {});
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
