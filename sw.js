@@ -1,8 +1,8 @@
 // Service worker: lưu sẵn vỏ ứng dụng để mở được khi không có mạng.
-const CACHE = 'lilyeditor-v0.1.1';
+const CACHE = 'lilyeditor-v0.2.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/ui.js', 'js/store.js', 'js/db.js', 'js/splitter.js', 'js/checks.js',
+  'js/app.js', 'js/ui.js', 'js/store.js', 'js/db.js', 'js/splitter.js', 'js/checks.js', 'js/gemini.js', 'js/gemini-ui.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'samples/mau-tach-chuong.txt', 'samples/ban-goc.txt', 'samples/ban-dich.txt',
 ];

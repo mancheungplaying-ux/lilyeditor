@@ -5,7 +5,7 @@ Dữ liệu lưu trên máy bằng IndexedDB, dùng được khi không có mạ
 
 ## Chạy thử trên máy tính
 ```
-npx http-server LilyEditor/app -p 8123 -c-1
+npx http-server . -p 8123 -c-1
 ```
 Mở http://localhost:8123. Trên điện thoại: đặt thư mục `app/` lên một máy chủ HTTPS bất kỳ
 (ví dụ một thư mục trên hosting của lilyholic.top), mở bằng Chrome/Safari rồi chọn "Thêm vào màn hình chính".
@@ -20,6 +20,8 @@ Mở http://localhost:8123. Trên điện thoại: đặt thư mục `app/` lên
 - **Bộ tách chương** (`js/splitter.js`): đủ các trường hợp ở plan.md mục 9 (Chương N: …, CHƯƠNG N - …, Chương N, Chapter N, số La Mã, 8.5, 第N章, Phiên ngoại; không tách nhầm "Chương trình"/"chương" giữa câu; số nhảy/trùng; `* * *`; ghi chú dịch giả; dòng trống, khoảng trắng thừa, CRLF, BOM; đọc "Tên truyện/Tác giả/Người dịch" ở đầu tệp).
 - **Đăng và xuất**: xuất .txt/.md (truyện dịch chỉ xuất bản dịch), sao lưu/khôi phục .json (gộp hoặc thay), thùng rác, cài đặt (giao diện, cỡ chữ, gõ tắt).
 
+- **Dịch bằng Gemini**: dán bản gốc vào chương chưa dịch (hoặc bấm nút **Gemini**) → tự chia phần, gọi kỹ năng dịch truyện của bạn trên gemini.google.com qua tiện ích Chrome/Edge, dán bản dịch về. Có nút Dừng, dịch tiếp từ phần dở, và cách làm tay (sao chép/dán) khi không có tiện ích. Cài đặt và **rủi ro cần biết**: xem [extension/README.md](extension/README.md).
+
 ## Chưa có (các giai đoạn sau)
 Sổ tay nhân vật/thuật ngữ và các kiểm tra theo sổ tay (tên, xưng hô, thuật ngữ, con số), Kiểm tra hoàn chỉnh 8 quy tắc, soát chính tả; Sơ đồ nhân vật/sự kiện, Tiêu chí; kéo thả chương; xuất .docx; đăng lên lilyholic.top; đồng bộ điện thoại–máy tính.
 
@@ -29,5 +31,7 @@ Sổ tay nhân vật/thuật ngữ và các kiểm tra theo sổ tay (tên, xưn
 - `js/app.js` — điều hướng và các màn hình; `js/ui.js` — bảng trượt, hộp thoại, biểu tượng
 - `js/store.js` — bộ truyện, chương, phiên bản, thùng rác, nhập/xuất, sao lưu; `js/db.js` — IndexedDB
 - `js/splitter.js` — tách chương; `js/checks.js` — kiểm tra Tổng quát
+- `js/gemini.js` — chia phần, điều khiển tiện ích, ghép kết quả; `js/gemini-ui.js` — bảng dịch và cài đặt Gemini
+- `extension/` — tiện ích trình duyệt; mọi bộ chọn giao diện Gemini nằm ở `extension/gemini-selectors.js`
 - `samples/` — bản sao tệp mẫu để thử trong ứng dụng
-- `tests/splitter.test.mjs` — kiểm thử: `node --test LilyEditor/app/tests/*.test.mjs`
+- `tests/` — kiểm thử: `node --test tests/*.test.mjs`

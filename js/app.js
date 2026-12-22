@@ -4,13 +4,16 @@ import { isMemoryOnly } from './db.js';
 import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage } from './splitter.js';
 import { overview, paragraphRange } from './checks.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
+import { GEMINI_DEFAULTS } from './gemini.js';
+import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
 
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.2.0';
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
   mode: 'dich', theme: 'light', fontSize: 18, lineHeight: 1.7, lastByMode: {},
   smartQuotes: true, smartDash: true, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
+  ...GEMINI_DEFAULTS,
 };
 let settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lily.settings') || '{}')); } catch { /* không có localStorage */ }
@@ -376,6 +379,7 @@ async function viewEditor(id, params) {
   const idx = siblings.findIndex((x) => x.id === c.id);
   let tab = params.get('tab') || (isDich ? (c.dich || !c.goc ? 'dich' : 'overview') : 'content');
   let ta = null; // vùng chữ đang soạn
+  let taField = null; // trường của vùng chữ đó (tab có thể đã đổi khi ghi nháp)
   let pending = false, timer = null, lastWords = countWords(c.content);
 
   const body = h(`<div>${isDich ? '<div class="ed-tabs"><div class="seg"><button data-t="overview">Tổng quát</button><button data-t="dich">Bản dịch</button><button data-t="goc">Bản gốc</button></div></div>' : ''}<div class="ed-wrap"></div></div>`);
@@ -402,9 +406,9 @@ async function viewEditor(id, params) {
     if (!pending) return;
     pending = false; clearTimeout(timer);
     const patch = {};
-    if (ta) patch[fieldFor()] = ta.value;
+    if (ta) patch[taField] = ta.value;
     const ti = wrap.querySelector('.ed-title');
-    if (ti) patch[tab === 'gocedit' ? 'titleGoc' : 'title'] = ti.value;
+    if (ti) patch[taField === 'goc' ? 'titleGoc' : 'title'] = ti.value;
     await S.saveDraft(c, patch);
     if (!isDich) { const w = countWords(c.content); await S.addTodayWords(w - lastWords); lastWords = w; }
     updateLabel();
@@ -529,7 +533,7 @@ async function viewEditor(id, params) {
   const common = `${T('undo', icon('undo'), 'Hoàn tác')}${T('redo', icon('redo'), 'Làm lại')}<span class="sep"></span>${T('scene', '✱✱✱', 'Ngắt cảnh * * *')}${T('b', '<b>B</b>', 'In đậm')}${T('i', '<i>I</i>', 'In nghiêng')}`;
   const renderTools = () => {
     if (isDich) {
-      tools.innerHTML = prevNext + (ta ? `${common}${T('note', icon('note'), 'Ghi chú dịch giả')}${tab === 'dich' ? T('gocline', 'Gốc', 'Hiện đoạn gốc tương ứng') : ''}${T('find', icon('search'), 'Tìm và thay')}` : '');
+      tools.innerHTML = prevNext + T('gemini', 'Gemini', 'Dịch bằng Gemini') + (ta ? `${common}${T('note', icon('note'), 'Ghi chú dịch giả')}${tab === 'dich' ? T('gocline', 'Gốc', 'Hiện đoạn gốc tương ứng') : ''}${T('find', icon('search'), 'Tìm và thay')}` : '');
     } else {
       tools.innerHTML = `${T('focus', icon('focus'), 'Tập trung')}${common}${T('dash', '—', 'Gạch thoại')}${T('quote', '“ ”', 'Ngoặc kép')}${T('outline', icon('list'), 'Dàn ý')}${T('find', icon('search'), 'Tìm và thay')}<span class="sep"></span>${prevNext}`;
     }
@@ -545,6 +549,7 @@ async function viewEditor(id, params) {
     if (k === 'focus') return enterFocus();
     if (k === 'outline') return outlineSheet();
     if (k === 'find') return findSheet();
+    if (k === 'gemini') return openGemini();
     if (!ta) return;
     if (k === 'undo') { ta.focus(); document.execCommand('undo'); return; }
     if (k === 'redo') { ta.focus(); document.execCommand('redo'); return; }
@@ -561,6 +566,30 @@ async function viewEditor(id, params) {
     }
   };
   app.appendChild(tools);
+
+  // ----- Dịch bằng Gemini -----
+  let geminiSheet = null;
+  cleanup.push(() => geminiSheet?.close());
+  const openGemini = async (auto = false) => {
+    await flush();
+    if (!paragraphs(c.goc).length) {
+      toast('Dán bản gốc vào đây trước.');
+      tab = 'gocedit'; renderTab(); ta.focus();
+      return;
+    }
+    geminiSheet?.close();
+    geminiSheet = translateSheet({
+      chapterId: c.id, goc: c.goc, hasDich: !!c.dich.trim(), settings, save: saveSettings, auto,
+      onResult: async (text, { done, total }) => {
+        await flush();
+        const old = !!c.dich.trim();
+        if (old) await S.commitChapter(c); // giữ bản dịch cũ trong Lịch sử phiên bản
+        await S.saveDraft(c, { dich: text, ...(c.status === 'Chưa dịch' ? { status: 'Đang dịch' } : {}) });
+        tab = 'dich'; renderTab(); updateLabel(); window.scrollTo(0, 0);
+        toast(`Đã dán ${done < total ? `${done}/${total} phần` : 'bản dịch từ Gemini'}.${old ? ' Bản cũ nằm trong Lịch sử phiên bản.' : ' Bấm Lưu để chốt.'}`);
+      },
+    });
+  };
 
   const enterFocus = () => {
     document.body.classList.add('focus');
@@ -629,7 +658,7 @@ async function viewEditor(id, params) {
       wrap.onclick = (e) => { if (e.target.closest('[data-a=editgoc]')) { tab = 'gocedit'; renderTab(); } };
     } else {
       wrap.onclick = null;
-      const field = fieldFor();
+      const field = taField = fieldFor();
       const titleVal = tab === 'gocedit' ? c.titleGoc : c.title;
       wrap.innerHTML = `${!isDich ? `<div class="goalbar"><span class="gtxt">${c.wordGoal ? '' : 'Chưa đặt mục tiêu số chữ'}</span><div class="progress"><i style="width:0"></i></div><button class="btn sm" data-a="goal">Mục tiêu</button></div>` : ''}
         ${tab === 'gocedit' ? '<div class="alert warn">Đang sửa bản gốc.<button class="btn sm" data-a="donegoc">Xong</button></div>' : ''}
@@ -639,6 +668,12 @@ async function viewEditor(id, params) {
       ta = wrap.querySelector('textarea');
       ta.value = c[field] || '';
       ta.addEventListener('input', onTextInput);
+      if (tab === 'gocedit') {
+        // Dán bản gốc vào chương chưa dịch: chuyển luôn sang Gemini.
+        ta.addEventListener('paste', () => setTimeout(() => {
+          if (settings.geminiAuto && !c.dich.trim() && ta?.value.trim()) openGemini(true);
+        }));
+      }
       ta.addEventListener('focus', () => document.body.classList.add('typing'));
       ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta) document.body.classList.remove('typing'); }, 150));
       const onSel = () => { updateFoot(); updateStrip(); };
@@ -890,6 +925,10 @@ async function viewIO() {
     <div class="section">Thùng rác (giữ 30 ngày)</div>
     ${trash.stories.length + trash.chapters.length ? `<div class="list">${trash.stories.map((s) => `<div class="item"><div class="grow"><div class="t">${esc(s.title)}</div><div class="m">Bộ truyện · xoá ${fmtDate(s.trashedAt)}</div></div><button class="btn sm" data-rs="${s.id}">Khôi phục</button><button class="ib" data-ps="${s.id}" aria-label="Xoá hẳn">${icon('trash')}</button></div>`).join('')}${trash.chapters.map((c) => `<div class="item"><div class="grow"><div class="t">${esc(c.title)}</div><div class="m">${esc(storyName.get(c.storyId) || '')} · xoá ${fmtDate(c.trashedAt)}</div></div><button class="btn sm" data-rc="${c.id}">Khôi phục</button><button class="ib" data-pc="${c.id}" aria-label="Xoá hẳn">${icon('trash')}</button></div>`).join('')}</div>` : '<p class="muted small">Trống.</p>'}
 
+    <div class="section">Dịch bằng Gemini</div>
+    <div class="card small muted">Gửi bản gốc sang Gemini của bạn và mang bản dịch về, qua tiện ích Chrome hoặc Edge trên máy tính. Nút “Gemini” nằm trong thanh công cụ của chương dịch.</div>
+    <div class="row"><button class="btn" data-a="gemini">Cài đặt Gemini</button></div>
+
     <div class="section">Cài đặt</div>
     <div class="field"><label>Giao diện</label><div class="seg" data-g="theme"><button data-v="light">Sáng</button><button data-v="soft">Dịu mắt</button><button data-v="dark">Tối</button></div></div>
     <div class="row"><button class="btn" data-a="font">Cỡ chữ và giãn dòng</button></div>
@@ -917,6 +956,7 @@ async function viewIO() {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'import') go('#/import');
     if (a === 'font') fontSheet();
+    if (a === 'gemini') geminiSettingsSheet(settings, saveSettings);
     if (a === 'backup') {
       const data = await S.exportBackup();
       download(`lilyeditor-saoluu-${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({ ...data, settings }), 'application/json');
