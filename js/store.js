@@ -35,7 +35,8 @@ export async function createStory(data) {
   return s;
 }
 export async function updateStory(s, patch = {}) {
-  Object.assign(s, patch, { updatedAt: now() });
+  // Đọc lại bản mới nhất: đồng bộ có thể vừa cập nhật sau khi màn hình nạp dữ liệu.
+  Object.assign(s, await db.get('stories', s.id), patch, { updatedAt: now() });
   await db.put('stories', s);
   return s;
 }
@@ -102,7 +103,7 @@ export async function commitChapter(c) {
 }
 
 export async function updateChapter(c, patch) {
-  Object.assign(c, patch, { updatedAt: now() });
+  Object.assign(c, await db.get('chapters', c.id), patch, { updatedAt: now() });
   await db.put('chapters', c);
   await touchStory(c.storyId);
   return c;
@@ -128,8 +129,11 @@ export async function moveChapter(c, dir) {
   const j = i + dir;
   if (j < 0 || j >= list.length) return;
   const other = list[j];
-  [c.order, other.order] = [other.order, c.order];
-  await db.putMany('chapters', [c, other]);
+  const mine = list[i];
+  [mine.order, other.order] = [other.order, mine.order];
+  c.order = mine.order;
+  mine.updatedAt = other.updatedAt = now();
+  await db.putMany('chapters', [mine, other]);
 }
 
 async function touchStory(id) {

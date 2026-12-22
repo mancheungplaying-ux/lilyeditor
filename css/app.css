@@ -37,6 +37,7 @@ main{flex:1;padding:var(--pad);padding-bottom:calc(var(--nav) + 24px + env(safe-
 .ib svg{width:22px;height:22px}
 .ib:active{background:var(--s2)}
 .btn{min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--olx);background:none;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn svg{width:18px;height:18px;flex:none}
 .btn.pri{background:var(--p);color:var(--onp);border-color:var(--p)}
 .btn.tonal{background:var(--pc);border-color:transparent}
 .btn.danger{color:var(--err);border-color:var(--err)}
@@ -166,3 +167,8 @@ body.hidebars .top{transform:translateY(-110%)}
   .editor-view main{padding-bottom:64px}
   .stick-bottom{bottom:8px}
 }
+
+/* Dịch bằng Gemini */
+.g-hand{margin-top:14px;border-top:1px solid var(--ol);padding-top:10px}
+.g-hand summary{cursor:pointer;font-weight:600;min-height:32px}
+.g-peek{border-left:3px solid var(--ol);padding-left:8px}
