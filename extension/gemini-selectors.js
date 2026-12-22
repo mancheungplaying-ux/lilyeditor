@@ -30,9 +30,12 @@ globalThis.LILY_GEMINI = {
     'button[aria-label="Ngừng tạo câu trả lời"]',
   ],
   // Một lượt trả lời của Gemini
-  response: ['model-response'],
-  // Phần chữ trả lời bên trong một lượt
-  responseText: ['message-content .markdown', 'message-content', '.model-response-text'],
+  response: ['model-response', 'dual-model-response'],
+  // Phần chữ trả lời bên trong một lượt. Tuỳ tài khoản, Gemini dựng câu trả lời bằng các thẻ khác nhau.
+  // Thử từng mục, bỏ qua phần nằm trong "ignore" (như phần suy nghĩ), lấy đoạn dài nhất.
+  responseText: ['message-content .markdown', 'message-content', 'structured-content-container', 'structured-node-sequence', '.model-response-text', 'model-response-content'],
+  // Canvas: khi Gemini viết bản dịch vào khung tài liệu bên cạnh thay vì trong khung chat
+  canvas: ['immersive-editor .ProseMirror', 'immersive-panel .ProseMirror', '.immersive-editor-container [contenteditable]'],
   // Dấu hiệu lượt trả lời đã xong (hàng nút thích, sao chép…)
   responseDone: ['message-actions'],
   // Phần không phải bản dịch, bỏ qua khi đọc

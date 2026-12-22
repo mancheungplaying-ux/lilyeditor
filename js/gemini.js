@@ -8,7 +8,7 @@ export const GEMINI_DEFAULTS = {
   geminiAuto: true,
 };
 /** Bản tiện ích thấp nhất chạy đúng với app này. */
-export const MIN_EXT = '0.1.4';
+export const MIN_EXT = '0.1.5';
 export const extOutdated = (v) => String(v || '0').localeCompare(MIN_EXT, 'en', { numeric: true }) < 0;
 export const GUIDE_URL = 'https://github.com/mancheungplaying-ux/lilyeditor/blob/main/extension/README.md';
 
@@ -78,6 +78,13 @@ export const pingExtension = () => callExtension('ping', {}, 1500);
 
 // ---------- Chạy một lượt dịch ----------
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Đợi mà không bị trình duyệt làm chậm khi trang bị cửa sổ Gemini che. */
+export async function steadyWait(ms) {
+  if (!document.hidden) return wait(ms);
+  let ok = false;
+  await Promise.race([wait(ms).then(() => { ok = true; }), callExtension('sleep', { ms }, ms + 5000).then((r) => { ok = r.ok; })]);
+  if (!ok) await wait(ms);
+}
 export const TIMES = { poll: 1000, open: 45000, idle: 300000, stable: 3, stableUnsure: 10 };
 
 /**
@@ -140,7 +147,7 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
       if (r.text !== last) { last = r.text; same = 0; idle = 0; } else { same++; idle += times.poll; }
       onProgress({ stage: 'wait', text: r.text, hidden: r.hidden, noSkill: picked === false && !byText && !!skill });
       // Không thấy dấu hiệu "đã xong" của Gemini thì chờ chữ đứng yên lâu hơn cho chắc.
-      if (!r.generating && r.text && same >= (r.done ? times.stable : times.stableUnsure)) break;
+      if (r.text && same >= (r.done && !r.generating ? times.stable : times.stableUnsure) && (r.done || !r.generating)) break;
       if (idle >= times.idle) throw jobError('no-response');
     }
     sent = false;

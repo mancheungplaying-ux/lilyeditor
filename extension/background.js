@@ -49,6 +49,11 @@ async function handle({ cmd, data }) {
   if (cmd === 'ping') return { ok: true, version: chrome.runtime.getManifest().version };
   if (cmd === 'open') return openGemini(data.url);
   if (cmd === 'show') return show();
+  // Tab LilyEditor bị che lâu thì Chrome làm chậm đồng hồ của nó tới một phút một nhịp; phần nền không bị vậy.
+  if (cmd === 'sleep') {
+    await new Promise((r) => setTimeout(r, Math.min(Number(data.ms) || 0, 5000)));
+    return { ok: true };
+  }
   if (PAGE_COMMANDS.has(cmd)) return toPage(cmd, data);
   return { ok: false, code: 'internal', detail: `Lệnh lạ: ${cmd}` };
 }
