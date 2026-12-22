@@ -30,6 +30,9 @@
   const note = (text) => { steps.push({ t: Date.now(), text }); if (steps.length > 60) steps.shift(); };
 
   const composer = () => find(UI.composer);
+  let seenBox = { el: undefined, at: 0 };
+  const describe = (el) => `${el.parentElement?.closest('[class]')?.tagName.toLowerCase()} > ${el.tagName.toLowerCase()}.${String(el.className).split(/\s+/)[0]}`;
+  const boxes = () => [...document.querySelectorAll('[contenteditable], textarea, [role="textbox"]')].slice(0, 6).map((el) => describe(el) + (visible(el) ? '' : ' (ẩn)')).join('; ');
   const responses = () => [...document.querySelectorAll(UI.response.join(','))];
   const generating = () => !!find(UI.stop);
 
@@ -73,6 +76,7 @@
     for (const [i, way] of ways.entries()) {
       const box = composer();
       if (!box) break;
+      if (i === 0 && !box.matches('.ql-editor')) continue; // ô loại khác không có bộ soạn thảo Quill
       way(box);
       const ok = await waitFor(() => now().endsWith(want), 1500);
       note(`dán cách ${i + 1}: cần ${want.length} chữ, trong ô có ${now().length}`);
@@ -131,7 +135,8 @@
         target.click();
         const applied = await waitFor(() => {
           const box = composer();
-          return box && box.innerHTML !== html && (box.querySelector(UI.chip) || squash(box.textContent) !== typed);
+          // Tuỳ loại ô, tên kỹ năng thành một thẻ, hoặc chỉ được tô đậm và chữ giữ nguyên.
+          return box && box.innerHTML !== html && (box.querySelector(UI.chip) || squash(box.textContent) !== typed || !visible(hit));
         }, 2000);
         note(applied ? 'đã chọn kỹ năng' : 'bấm vào kỹ năng nhưng ô nhập không đổi');
         if (applied) { await sleep(150); return true; }
@@ -182,14 +187,18 @@
   const commands = {
     ready() {
       if (find(UI.signIn)) return { ok: false, code: 'login' };
-      if (!composer()) return { ok: false, code: 'loading', detail: 'ô nhập lời nhắc' };
+      const box = composer();
+      if (box !== seenBox.el) {
+        seenBox = { el: box, at: Date.now() };
+        note(box ? `thấy ô chat: ${describe(box)}` : `chưa thấy ô chat; các ô đang có: ${boxes() || 'không có'}`);
+      }
+      if (!box || Date.now() - seenBox.at < (box.matches(UI.composerReal) ? 500 : 6000)) return { ok: false, code: 'loading', detail: 'ô nhập lời nhắc' };
       return { ok: true, hidden: document.hidden };
     },
 
     async submit({ job: id, part, skill, text }) {
       if (job?.busy) throw fail('busy');
-      steps = [];
-      note(`bắt đầu; cửa sổ ${document.hidden ? 'bị che' : 'đang hiện'}, ${document.hasFocus() ? 'có' : 'không có'} tiêu điểm`);
+      note(`bắt đầu điền; cửa sổ ${document.hidden ? 'bị che' : 'đang hiện'}, ${document.hasFocus() ? 'có' : 'không có'} tiêu điểm`);
       const box = composer();
       if (!box) throw fail('ui-changed', 'ô nhập lời nhắc');
       if (find(UI.signIn)) throw fail('login');
