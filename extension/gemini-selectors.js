@@ -4,11 +4,17 @@
 // Mỗi mục là danh sách bộ chọn CSS, thử lần lượt từ trên xuống, lấy cái đầu tiên khớp.
 // Ưu tiên bộ chọn không phụ thuộc ngôn ngữ hiển thị (Việt/Anh); nhãn chữ chỉ để dự phòng.
 globalThis.LILY_GEMINI = {
-  // Ô nhập lời nhắc. Lúc trang mới tải có một ô tạm không phải .ql-editor; đừng dùng, chữ gõ vào đó sẽ mất.
+  // Ô nhập lời nhắc. Google dùng nhiều loại ô khác nhau tuỳ tài khoản.
   composer: [
     'rich-textarea .ql-editor[contenteditable="true"]',
     '.ql-editor[contenteditable="true"]',
+    'rich-textarea-no-quill [role="textbox"][contenteditable="true"]',
+    '[data-testid="vega-composer"] [contenteditable="true"]:not([tabindex="-1"])',
+    '[data-chat-composer-dock] [contenteditable="true"]:not([tabindex="-1"])',
   ],
+  // Lúc trang mới tải, Gemini hiện một ô tạm rồi thay bằng ô thật; chữ gõ vào ô tạm sẽ mất.
+  // Ô khớp mục này chắc chắn là ô thật. Ô khác phải đứng yên vài giây mới được dùng.
+  composerReal: '.ql-editor, rich-textarea-no-quill.ng-star-inserted [role="textbox"]',
   // Nút gửi
   send: [
     '[data-test-id="send-button-container"] button',

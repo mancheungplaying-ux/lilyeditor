@@ -8,7 +8,8 @@ import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.3.3';
+export const APP_VERSION = '0.3.4';
+document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {

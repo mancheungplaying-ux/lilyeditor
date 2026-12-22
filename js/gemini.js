@@ -8,7 +8,7 @@ export const GEMINI_DEFAULTS = {
   geminiAuto: true,
 };
 /** Bản tiện ích thấp nhất chạy đúng với app này. */
-export const MIN_EXT = '0.1.3';
+export const MIN_EXT = '0.1.4';
 export const extOutdated = (v) => String(v || '0').localeCompare(MIN_EXT, 'en', { numeric: true }) < 0;
 export const GUIDE_URL = 'https://github.com/mancheungplaying-ux/lilyeditor/blob/main/extension/README.md';
 
@@ -121,6 +121,7 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
       check();
       const r = await call('ready');
       if (r?.ok) break;
+      onProgress({ stage: 'open', step: `Đợi trang Gemini (${Math.round((waited + times.poll) / 1000)} giây)` });
       if (r?.code !== 'loading' || waited >= times.open) throw jobError(r?.code || 'internal', r?.detail);
     }
 

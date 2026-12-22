@@ -33,6 +33,7 @@ const extStatus = (r) => (r.ok && extOutdated(r.version) ? `Tiện ích đang l�
   : r.ok ? `✓ Đã nối với tiện ích (bản ${esc(r.version)}).`
   : `${esc(errorText(r))} ${r.code === 'no-ext' ? `Tiện ích chỉ cài được trên Chrome hoặc Edge của máy tính. ${guide}` : ''}`);
 
+const appVersion = () => document.documentElement.dataset.version || '';
 const logBtn = '<button class="btn" data-a="log">Sao chép nhật ký</button>';
 
 /**
@@ -82,7 +83,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
   const copyLog = async () => {
     const r = await callExtension('trace', {}, 3000);
     const steps = r.ok ? r.steps.map((s) => `${new Date(s.t).toLocaleTimeString('vi-VN')} ${s.text}`) : [`không đọc được trang Gemini: ${r.code}`];
-    const text = [`LilyEditor, tiện ích ${ext?.version || 'chưa thấy'}`, `kỹ năng: ${cleanSkill(settings.geminiSkill)}; bản gốc ${goc.length} ký tự`,
+    const text = [`LilyEditor ${appVersion()}, tiện ích ${ext?.version || 'chưa thấy'}`, `kỹ năng: ${cleanSkill(settings.geminiSkill)}; bản gốc ${goc.length} ký tự`,
       ctl ? `đang ở bước: ${prog.stage}` : `lỗi: ${error?.code || 'không'} ${error?.detail || ''}`, ...steps].join('\n');
     try { await navigator.clipboard.writeText(text); toast('Đã sao chép nhật ký.'); } catch { toast('Trình duyệt không cho sao chép.'); }
   };
