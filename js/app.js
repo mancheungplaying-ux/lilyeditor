@@ -8,7 +8,7 @@ import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.3.2';
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
@@ -608,7 +608,7 @@ async function viewEditor(id, params) {
     geminiSheet?.close();
     geminiSheet = translateSheet({
       goc: c.goc, hasDich: !!c.dich.trim(), settings, save: saveSettings, auto,
-      onResult: async (text) => {
+      onResult: async (text, note) => {
         await flush();
         const old = !!c.dich.trim();
         if (old) await guard(() => S.commitChapter(c)); // giữ bản dịch cũ trong Lịch sử phiên bản
@@ -616,7 +616,7 @@ async function viewEditor(id, params) {
         tab = 'dich'; renderTab(); updateLabel(); window.scrollTo(0, 0);
 // Chương dài có thể bị Gemini dịch thiếu đoạn hoặc ngắt giữa chừng.
         const short = overview(c.goc, c.dich).alerts.find((a) => a.code === 'para-count');
-        toast(short ? `Đã đưa vào, nhưng số đoạn bị lệch. ${short.text}` : `Đã dán bản dịch từ Gemini.${old ? ' Bản cũ nằm trong Lịch sử phiên bản.' : ' Bấm Lưu để chốt.'}`,
+        toast(short ? `Đã đưa vào, nhưng số đoạn bị lệch. ${short.text}` : note || `Đã dán bản dịch từ Gemini.${old ? ' Bản cũ nằm trong Lịch sử phiên bản.' : ' Bấm Lưu để chốt.'}`,
           short && { label: 'Xem', run: () => { tab = 'overview'; renderTab(); } });
       },
     });

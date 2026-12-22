@@ -81,7 +81,8 @@ export const TIMES = { poll: 1000, open: 45000, idle: 300000, stable: 3, stableU
  * Gửi nguyên bản gốc trong một lần và đợi bản dịch.
  * @param o.call   (cmd, data) => Promise<{ok, code?, detail?, ...}>
  * @param o.signal AbortSignal để dừng
- * @param o.onProgress ({stage:'open'|'send'|'wait', text, hidden})
+ * @param o.onProgress ({stage:'open'|'send'|'wait', text, hidden, noSkill})
+ *   noSkill: không chọn được kỹ năng trong bảng chọn, tiện ích đã gọi tên kỹ năng bằng chữ
  * @returns {Promise<string>}
  */
 export async function runJob({ call, goc, settings, byText = false, signal, onProgress = () => {}, sleep = wait, times = TIMES }) {
@@ -112,7 +113,7 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
     if ((await must('ready')).hidden) { await must('show'); await sleep(times.poll / 2); }
     check();
     sent = true;
-    await must('submit', { ...ref, skill: byText ? '' : skill, text: buildPrompt({ prompt: settings.geminiPrompt, skill, byText }, goc) });
+    const { picked } = await must('submit', { ...ref, skill: byText ? '' : skill, text: buildPrompt({ prompt: settings.geminiPrompt, skill, byText }, goc) });
     let last = '', same = 0, idle = 0;
     for (;;) {
       check();
@@ -120,7 +121,7 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
       check();
       const r = await must('poll', ref);
       if (r.text !== last) { last = r.text; same = 0; idle = 0; } else { same++; idle += times.poll; }
-      onProgress({ stage: 'wait', text: r.text, hidden: r.hidden });
+      onProgress({ stage: 'wait', text: r.text, hidden: r.hidden, noSkill: picked === false && !byText && !!skill });
       // Không thấy dấu hiệu "đã xong" của Gemini thì chờ chữ đứng yên lâu hơn cho chắc.
       if (!r.generating && r.text && same >= (r.done ? times.stable : times.stableUnsure)) break;
       if (idle >= times.idle) throw jobError('no-response');

@@ -35,6 +35,10 @@ globalThis.LILY_GEMINI = {
   signIn: ['.mavatar-sign-in-button', '[data-test-id="bard-sign-in-button"]', 'a[href*="accounts.google.com/ServiceLogin"]', 'a[href*="accounts.google.com/signin"]'],
   // Dòng bấm được trong bảng chọn kỹ năng
   pickerItem: '.at-mentions-menu_item, [role="option"], [role="menuitem"], mat-option, button, li, a',
+  // Tên của từng dòng trong bảng chọn
+  menuLabel: '.at-mentions-menu_item .menu-item-label, .at-mentions-menu_item [class*="label"]',
+  // Kỹ năng đã chọn, hiện thành một thẻ trong ô nhập
+  chip: '[data-at-mention-chip], .inline-chip',
   // Ký tự mở bảng chọn kỹ năng. Google đang đổi dần từ "/" sang "@".
-  skillTriggers: ['/', '@'],
+  skillTriggers: ['@', '/'],
 };
