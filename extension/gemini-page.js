@@ -73,8 +73,11 @@
     const out = [];
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
-      const el = walk.currentNode.parentElement;
-      if (el && !box.contains(el) && slug(el.textContent) === want && visible(el)) out.push(el);
+      // Tên có thể bị chia nhỏ để tô đậm phần đang gõ, nên xét cả vài phần tử bao ngoài.
+      let el = walk.currentNode.parentElement;
+      for (let up = 0; el && up < 3; up++, el = el.parentElement) {
+        if (!box.contains(el) && !el.contains(box) && slug(el.textContent) === want && visible(el)) { out.push(el); break; }
+      }
     }
     return out;
   };
@@ -145,6 +148,7 @@
       if (job?.busy) throw fail('busy');
       const box = composer();
       if (!box) throw fail('ui-changed', 'ô nhập lời nhắc');
+      if (find(UI.signIn)) throw fail('login');
       if (generating()) throw fail('busy');
       if (squash(box.textContent)) throw fail('draft');
       job = { id, part, seen: new Set(responses()), busy: true };
@@ -163,6 +167,8 @@
         // Dọn phần chữ của mình để lần thử lại không vướng.
         const b = composer();
         if (b && !generating()) await clear(b);
+        // Nút đăng nhập hiện ra sau ô nhập vài giây, nên có thể đến đây mới biết.
+        if (find(UI.signIn)) throw fail('login');
         throw err;
       } finally {
         job.busy = false;

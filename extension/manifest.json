@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LilyEditor – cầu nối Gemini",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Chuyển đoạn truyện từ LilyEditor sang trang Gemini của bạn, gọi kỹ năng dịch truyện rồi mang bản dịch về.",
   "minimum_chrome_version": "116",
   "icons": { "128": "icon.png" },
