@@ -25,6 +25,10 @@
   // Việc đang làm trong trang này. Trang tải lại thì mất, app sẽ nhận mã "lost".
   let job = null; // { id, part, seen:Set<Element> }
 
+  // Nhật ký từng bước để tìm lỗi. Chỉ ghi tên kỹ năng và số chữ, không ghi nội dung truyện.
+  let steps = [];
+  const note = (text) => { steps.push({ t: Date.now(), text }); if (steps.length > 60) steps.shift(); };
+
   const composer = () => find(UI.composer);
   const responses = () => [...document.querySelectorAll(UI.response.join(','))];
   const generating = () => !!find(UI.stop);
@@ -66,11 +70,13 @@
       },
       (box) => type(box, text),
     ];
-    for (const way of ways) {
+    for (const [i, way] of ways.entries()) {
       const box = composer();
       if (!box) break;
       way(box);
-      if (await waitFor(() => now().endsWith(want), 1500)) return;
+      const ok = await waitFor(() => now().endsWith(want), 1500);
+      note(`dán cách ${i + 1}: cần ${want.length} chữ, trong ô có ${now().length}`);
+      if (ok) return;
       // Đã vào một phần thì dừng, thử tiếp sẽ bị lặp chữ.
       if (now().includes(want.slice(0, 40))) break;
     }
@@ -98,6 +104,8 @@
     return hits.length === 1 ? hits[0] : null;
   };
 
+  const menuNames = () => [...new Set([...document.querySelectorAll(UI.menuLabel)].filter(visible).map((el) => el.textContent.trim().slice(0, 40)))].slice(0, 12).join(' | ');
+
   /** Chọn kỹ năng trong bảng chọn. Trả về false (ô nhập đã dọn sạch) nếu không chọn được. */
   async function pickSkill(name) {
     const want = slug(name);
@@ -112,6 +120,7 @@
         type(composer(), name);
         hit = await waitFor(exact, 2000) || nearMatch(want);
       }
+      note(`gõ ${trigger}: ${hit ? 'thấy kỹ năng' : 'không thấy kỹ năng'}; bảng đang có: ${menuNames() || 'trống'}`);
       if (hit) {
         const typed = squash(composer().textContent);
         const html = composer().innerHTML;
@@ -124,6 +133,7 @@
           const box = composer();
           return box && box.innerHTML !== html && (box.querySelector(UI.chip) || squash(box.textContent) !== typed);
         }, 2000);
+        note(applied ? 'đã chọn kỹ năng' : 'bấm vào kỹ năng nhưng ô nhập không đổi');
         if (applied) { await sleep(150); return true; }
       }
       await clear(composer());
@@ -161,6 +171,13 @@
     return out.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
   }
 
+  /** Chữ còn sót trong ô nhập có phải do lần gửi trước để lại không (Gemini tự khôi phục bản nháp). */
+  const isOurs = (box, skill, text) => {
+    const left = squash(box.textContent).replace(/^[@/]/, '');
+    const name = squash(skill);
+    return slug(left) === slug(skill) || left === squash(text) || left === name + squash(text);
+  };
+
   // ---------- Lệnh từ app ----------
   const commands = {
     ready() {
@@ -171,11 +188,17 @@
 
     async submit({ job: id, part, skill, text }) {
       if (job?.busy) throw fail('busy');
+      steps = [];
+      note(`bắt đầu; cửa sổ ${document.hidden ? 'bị che' : 'đang hiện'}, ${document.hasFocus() ? 'có' : 'không có'} tiêu điểm`);
       const box = composer();
       if (!box) throw fail('ui-changed', 'ô nhập lời nhắc');
       if (find(UI.signIn)) throw fail('login');
       if (generating()) throw fail('busy');
-      if (squash(box.textContent)) throw fail('draft');
+      if (squash(box.textContent)) {
+        if (!isOurs(box, skill || '', text)) throw fail('draft');
+        note('xoá chữ sót từ lần gửi trước');
+        await clear(box);
+      }
       job = { id, part, seen: new Set(responses()), busy: true };
       try {
         const picked = skill ? await pickSkill(skill) : false;
@@ -187,9 +210,11 @@
         }, 5000);
         if (!btn) throw fail('ui-changed', 'nút gửi');
         btn.click();
+        note('đã bấm gửi');
         if (!(await waitFor(() => !squash(composer()?.textContent) || generating(), 6000))) throw fail('not-sent');
         return { ok: true, picked };
       } catch (err) {
+        note(`lỗi ${err.code || err.message}`);
         // Dọn phần chữ của mình để lần thử lại không vướng.
         const b = composer();
         if (b && !generating()) await clear(b);
@@ -215,6 +240,8 @@
         hidden: document.hidden,
       };
     },
+
+    trace: () => ({ ok: true, steps }),
 
     stop() {
       const b = find(UI.stop);

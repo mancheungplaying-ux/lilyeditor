@@ -2,7 +2,7 @@
 // Không giữ trạng thái công việc ở đây (Chrome có thể tắt phần nền bất cứ lúc nào):
 // app là bên điều khiển, trang Gemini là bên làm, phần nền chỉ nhớ cửa sổ nào là của mình.
 const GEMINI = 'https://gemini.google.com/';
-const PAGE_COMMANDS = new Set(['ready', 'submit', 'poll', 'stop']);
+const PAGE_COMMANDS = new Set(['ready', 'submit', 'poll', 'stop', 'trace']);
 
 const getTabId = async () => (await chrome.storage.session.get('tabId')).tabId;
 const getTab = async () => {

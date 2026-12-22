@@ -199,7 +199,7 @@ export async function importChapters(story, parsed, side, status) {
   }
   await db.putMany('chapters', out);
   await touchStory(story.id);
-  return { created, merged };
+  return { created, merged, chapters: out };
 }
 
 // ---------- Thùng rác ----------

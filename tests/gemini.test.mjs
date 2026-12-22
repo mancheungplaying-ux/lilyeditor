@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatLike, buildPrompt, looksWrong, cleanSkill, runJob, errorText } from '../js/gemini.js';
+import { formatLike, buildPrompt, looksWrong, cleanSkill, runJob, errorText, extOutdated } from '../js/gemini.js';
 
 const TIMES = { poll: 1000, open: 5000, idle: 20000, stable: 2, stableUnsure: 4 };
 const para = (n) => '林'.repeat(n - 1) + '。';
@@ -88,4 +88,10 @@ test('chờ trang tải, báo đăng nhập, báo treo', async () => {
 
 test('thông báo lỗi nói rõ phần giao diện bị thiếu', () => {
   assert.match(errorText({ code: 'ui-changed', detail: 'nút gửi' }), /nút gửi.*gemini-selectors\.js/);
+});
+
+test('nhận ra tiện ích bản cũ', () => {
+  assert.equal(extOutdated('0.1.2'), true);
+  assert.equal(extOutdated('0.1.3'), false);
+  assert.equal(extOutdated('0.1.10'), false);
 });
