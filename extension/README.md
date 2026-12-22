@@ -15,7 +15,7 @@ Tiện ích mở trang gemini.google.com bằng tài khoản bạn đang đăng 
 5. Đăng nhập [gemini.google.com](https://gemini.google.com/app) trong cùng trình duyệt.
 6. **Tải lại** trang LilyEditor. Vào **Đăng và xuất → Cài đặt Gemini**: phải thấy “✓ Đã nối với tiện ích”. Nhập tên kỹ năng.
 
-**Tên kỹ năng** là tên hiện ra khi bạn gõ `/` (hoặc `@`) trong ô chat Gemini, ví dụ `dich-truyen`. Google đã [thay Gem bằng Skill](https://support.google.com/gemini/answer/18560919) cho tài khoản cá nhân từ 17/12/2026 và tự chuyển Gem cũ thành kỹ năng. Nếu không thấy, vào mục Skills của Gemini kiểm tra kỹ năng đã bật chưa.
+**Tên kỹ năng** là tên hiện ra khi bạn gõ `/` (hoặc `@`) trong ô chat Gemini, ví dụ `dich-truyen`. Google đã [thay Gem bằng Skill](https://support.google.com/gemini/answer/18560919) cho tài khoản cá nhân từ 17/12/2026 và tự chuyển Gem cũ thành kỹ năng. Nếu không thấy, vào mục Skills của Gemini kiểm tra kỹ năng đã bật chưa. Nếu tiện ích không chọn được kỹ năng trong bảng chọn, nó vẫn gửi đoạn truyện, gọi tên kỹ năng bằng chữ, và app sẽ báo để bạn kiểm tra giọng dịch.
 
 ## Dùng
 1. Mở một chương dịch, bấm **Gemini** ở thanh công cụ, rồi dán bản gốc. App tự gửi đi.

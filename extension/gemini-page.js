@@ -51,18 +51,28 @@
   };
   const type = (box, text) => { caretToEnd(box); document.execCommand('insertText', false, text); };
 
-  async function insertBlock(box, text) {
+  async function insertBlock(text) {
     const want = squash(text);
-    const inserted = () => squash(box.textContent).endsWith(want);
-    caretToEnd(box);
-    const dt = new DataTransfer();
-    dt.setData('text/plain', text);
-    box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    if (await waitFor(inserted, 1500)) return;
-    // Chỉ thử cách hai khi cách một chưa chèn gì, để không bị lặp chữ.
-    if (!squash(box.textContent).includes(want.slice(0, 40))) {
-      type(box, text);
-      if (await waitFor(inserted, 1500)) return;
+    const now = () => squash(composer()?.textContent);
+    // Lấy lại ô nhập mỗi lần: chọn kỹ năng xong, Gemini có thể đã thay ô cũ bằng ô mới.
+    const ways = [
+      // Gọi thẳng bộ soạn thảo của trang (gemini-main.js); không phụ thuộc cửa sổ có đang được chọn hay không.
+      () => document.dispatchEvent(new CustomEvent('lily-insert', { detail: text })),
+      (box) => {
+        caretToEnd(box);
+        const dt = new DataTransfer();
+        dt.setData('text/plain', text);
+        box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      },
+      (box) => type(box, text),
+    ];
+    for (const way of ways) {
+      const box = composer();
+      if (!box) break;
+      way(box);
+      if (await waitFor(() => now().endsWith(want), 1500)) return;
+      // Đã vào một phần thì dừng, thử tiếp sẽ bị lặp chữ.
+      if (now().includes(want.slice(0, 40))) break;
     }
     throw fail('insert-failed');
   }
@@ -82,28 +92,43 @@
     return out;
   };
 
-  async function pickSkill(box, name) {
+  // Bảng chọn đang mở mà không có dòng trùng hẳn: nhận dòng duy nhất có tên chứa phần cần tìm.
+  const nearMatch = (want) => {
+    const hits = [...document.querySelectorAll(UI.menuLabel)].filter((el) => visible(el) && slug(el.textContent).includes(want));
+    return hits.length === 1 ? hits[0] : null;
+  };
+
+  /** Chọn kỹ năng trong bảng chọn. Trả về false (ô nhập đã dọn sạch) nếu không chọn được. */
+  async function pickSkill(name) {
     const want = slug(name);
+    // Gemini lọc theo đúng chữ gõ vào, nên "dich-truyen" không ra "Dịch truyện".
+    // Vì vậy gõ mỗi ký tự mở bảng rồi dò theo tên không dấu trước, sau đó mới gõ tên để lọc.
     for (const trigger of UI.skillTriggers) {
-      const before = new Set(named(want, box));
-      type(box, trigger);
-      await sleep(150);
-      type(box, name);
-      const hit = await waitFor(() => named(want, box).find((el) => !before.has(el)), 3500);
+      const before = new Set(named(want, composer()));
+      const exact = () => named(want, composer()).find((el) => !before.has(el));
+      type(composer(), trigger);
+      let hit = await waitFor(exact, 1500);
+      if (!hit) {
+        type(composer(), name);
+        hit = await waitFor(exact, 2000) || nearMatch(want);
+      }
       if (hit) {
-        const html = box.innerHTML;
+        const typed = squash(composer().textContent);
+        const html = composer().innerHTML;
         const target = hit.closest(UI.pickerItem) || hit;
         for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
           target.dispatchEvent(new (t.startsWith('p') ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, button: 0 }));
         }
         target.click();
-        if (await waitFor(() => box.innerHTML !== html, 2000)) { await sleep(150); return; }
-        await clear(box);
-        throw fail('skill-not-applied', name);
+        const applied = await waitFor(() => {
+          const box = composer();
+          return box && box.innerHTML !== html && (box.querySelector(UI.chip) || squash(box.textContent) !== typed);
+        }, 2000);
+        if (applied) { await sleep(150); return true; }
       }
-      await clear(box);
+      await clear(composer());
     }
-    throw fail('skill-not-found', name);
+    return false;
   }
 
   // ---------- Đọc câu trả lời ----------
@@ -153,8 +178,9 @@
       if (squash(box.textContent)) throw fail('draft');
       job = { id, part, seen: new Set(responses()), busy: true };
       try {
-        if (skill) await pickSkill(box, skill);
-        await insertBlock(box, (skill ? '\n' : '') + text);
+        const picked = skill ? await pickSkill(skill) : false;
+        // Không chọn được thì gọi kỹ năng bằng chữ, để đoạn truyện vẫn được gửi đi; app sẽ báo cho người dùng.
+        await insertBlock(!skill ? text : picked ? `\n${text}` : `Dùng kỹ năng "${skill}".\n${text}`);
         const btn = await waitFor(() => {
           const b = find(UI.send);
           return b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null;
@@ -162,7 +188,7 @@
         if (!btn) throw fail('ui-changed', 'nút gửi');
         btn.click();
         if (!(await waitFor(() => !squash(composer()?.textContent) || generating(), 6000))) throw fail('not-sent');
-        return { ok: true };
+        return { ok: true, picked };
       } catch (err) {
         // Dọn phần chữ của mình để lần thử lại không vướng.
         const b = composer();

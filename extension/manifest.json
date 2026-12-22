@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LilyEditor – cầu nối Gemini",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Chuyển đoạn truyện từ LilyEditor sang trang Gemini của bạn, gọi kỹ năng dịch truyện rồi mang bản dịch về.",
   "minimum_chrome_version": "116",
   "icons": { "128": "icon.png" },
@@ -22,6 +22,12 @@
       "matches": ["https://gemini.google.com/*"],
       "js": ["gemini-selectors.js", "gemini-page.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": ["gemini-main.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
     }
   ]
 }

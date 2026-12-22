@@ -27,12 +27,13 @@ export function geminiSettingsSheet(settings, save, onClose) {
   pingExtension().then((r) => { s.el.querySelector('.g-ext').innerHTML = `<div class="grow">${extStatus(r)}</div>`; });
 }
 
+const NO_SKILL = (name) => `Không chọn được “${name}” trong bảng chọn của Gemini, nên đã gọi tên kỹ năng bằng chữ. Hãy kiểm tra giọng dịch.`;
 const guide = `<a href="${GUIDE_URL}" target="_blank" rel="noopener">Hướng dẫn cài</a>`;
 const extStatus = (r) => (r.ok ? `✓ Đã nối với tiện ích (bản ${esc(r.version)}).`
   : `${esc(errorText(r))} ${r.code === 'no-ext' ? `Tiện ích chỉ cài được trên Chrome hoặc Edge của máy tính. ${guide}` : ''}`);
 
 /**
- * @param o {goc, hasDich, settings, save, onResult(text), auto}
+ * @param o {goc, hasDich, settings, save, onResult(text, note), auto}
  * auto: mở do vừa dán bản gốc, đủ điều kiện thì chạy luôn.
  * @returns {{close: Function}}
  */
@@ -57,6 +58,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
       const stage = { open: 'Đang mở Gemini…', send: 'Đang chọn kỹ năng và gửi…', wait: 'Gemini đang dịch…' }[prog.stage];
       main.innerHTML = `${info}<p role="status"><b>${stage}</b>${prog.text ? ` đã nhận ${countWords(prog.text).toLocaleString('vi-VN')} chữ` : ''}</p>
         ${prog.text ? `<p class="small muted g-peek">${esc(prog.text.slice(-160))}</p>` : ''}
+        ${prog.noSkill ? `<p class="small muted">${esc(NO_SKILL(skill))}</p>` : ''}
         ${prog.hidden ? '<p class="small muted">Cửa sổ Gemini đang bị che. Nếu thấy đứng yên lâu, bấm “Hiện Gemini”.</p>' : ''}
         <div class="row"><button class="btn danger" data-a="stop">Dừng</button><button class="btn" data-a="show">Hiện Gemini</button></div>`;
       return;
@@ -73,11 +75,11 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
     if (error) s.el.querySelector('details').open = true;
   };
 
-  const finish = async (answer) => {
+  const finish = async (answer, note = '') => {
     const text = formatLike(goc, answer);
     if (!text) return toast('Chưa có bản dịch để đưa vào.');
     s.close();
-    await onResult(text);
+    await onResult(text, note);
   };
 
   const run = async (byText = false) => {
@@ -101,7 +103,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
     }
     ctl = null;
     if (closed) return;
-    if (answer) return finish(answer);
+    if (answer) return finish(answer, prog.noSkill ? NO_SKILL(cleanSkill(settings.geminiSkill)) : '');
     render();
   };
 

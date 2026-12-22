@@ -57,6 +57,13 @@ test('chương vượt mức ô chat Gemini thì báo rõ', async () => {
   await assert.rejects(run(f(), para(3000)), { code: 'insert-failed' });
 });
 
+test('không chọn được kỹ năng trong bảng chọn thì vẫn dịch và báo cho người dùng', async () => {
+  const seen = [];
+  const f = fake({ override: { submit: () => ({ ok: true, picked: false }) } });
+  await run(f, '一\n二', { onProgress: (p) => seen.push(p) });
+  assert.equal(seen.at(-1).noSkill, true);
+});
+
 test('không thấy dấu hiệu xong thì vẫn nhận khi chữ đứng yên đủ lâu', async () => {
   assert.equal(await run(fake({ done: false })), 'Bản dịch đầy đủ');
 });
