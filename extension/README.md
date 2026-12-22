@@ -18,7 +18,7 @@ Tiện ích mở trang gemini.google.com bằng tài khoản bạn đang đăng 
 **Tên kỹ năng** là tên hiện ra khi bạn gõ `/` (hoặc `@`) trong ô chat Gemini, ví dụ `dich-truyen`. Google đã [thay Gem bằng Skill](https://support.google.com/gemini/answer/18560919) cho tài khoản cá nhân từ 17/12/2026 và tự chuyển Gem cũ thành kỹ năng. Nếu không thấy, vào mục Skills của Gemini kiểm tra kỹ năng đã bật chưa. Nếu tiện ích không chọn được kỹ năng trong bảng chọn, nó vẫn gửi đoạn truyện, gọi tên kỹ năng bằng chữ, và app sẽ báo để bạn kiểm tra giọng dịch.
 
 ## Dùng
-1. Mở một chương dịch, bấm **Gemini** ở thanh công cụ, rồi dán bản gốc. App tự gửi đi.
+1. Mở một chương dịch, bấm **Gemini** ở thanh công cụ, rồi dán bản gốc. App tự gửi đi. Dán bản gốc vào tab Bản dịch của chương mới, hoặc nhập một chương gốc ở mục Nhập bản thảo, cũng tự gửi.
 2. Một cửa sổ Gemini riêng mở ra. **Đừng đóng, thu nhỏ hay gõ vào cửa sổ đó** khi đang chạy.
 3. Khi xong, bản dịch được dán vào tab Bản dịch. Đọc lại rồi bấm **Lưu**.
 

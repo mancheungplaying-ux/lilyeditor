@@ -7,6 +7,9 @@ export const GEMINI_DEFAULTS = {
   geminiUrl: 'https://gemini.google.com/app',
   geminiAuto: true,
 };
+/** Bản tiện ích thấp nhất chạy đúng với app này. */
+export const MIN_EXT = '0.1.3';
+export const extOutdated = (v) => String(v || '0').localeCompare(MIN_EXT, 'en', { numeric: true }) < 0;
 export const GUIDE_URL = 'https://github.com/mancheungplaying-ux/lilyeditor/blob/main/extension/README.md';
 
 /** Tên kỹ năng: bỏ dấu "/" hoặc "@" người dùng gõ kèm. */
@@ -95,6 +98,19 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
     if (!r?.ok) throw jobError(r?.code || 'internal', r?.detail);
     return r;
   };
+  // Trong lúc tiện ích điền và gửi, hỏi xem đang tới bước nào để hiện cho người dùng.
+  const watchSteps = async (job) => {
+    let busy = true;
+    const settled = job.finally(() => { busy = false; });
+    (async () => {
+      while (busy) {
+        await sleep(times.poll);
+        const r = busy && await call('trace');
+        if (busy && r?.ok) onProgress({ stage: 'send', step: r.steps.at(-1)?.text });
+      }
+    })();
+    return settled;
+  };
   let sent = false;
   try {
     onProgress({ stage: 'open' });
@@ -113,7 +129,7 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
     if ((await must('ready')).hidden) { await must('show'); await sleep(times.poll / 2); }
     check();
     sent = true;
-    const { picked } = await must('submit', { ...ref, skill: byText ? '' : skill, text: buildPrompt({ prompt: settings.geminiPrompt, skill, byText }, goc) });
+    const { picked } = await watchSteps(must('submit', { ...ref, skill: byText ? '' : skill, text: buildPrompt({ prompt: settings.geminiPrompt, skill, byText }, goc) }));
     let last = '', same = 0, idle = 0;
     for (;;) {
       check();

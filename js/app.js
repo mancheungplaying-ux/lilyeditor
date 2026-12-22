@@ -8,7 +8,7 @@ import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.3.2';
+export const APP_VERSION = '0.3.3';
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
@@ -705,6 +705,22 @@ async function viewEditor(id, params) {
           if (settings.geminiAuto && !c.dich.trim() && ta?.value.trim()) openGemini(true);
         }));
       }
+      if (isDich && tab === 'dich') {
+        // Chương mới mở sẵn ở tab Bản dịch. Dán nhầm bản gốc vào đây thì chuyển sang ô Bản gốc rồi gửi Gemini.
+        ta.addEventListener('paste', () => {
+          if (!settings.geminiAuto || c.goc.trim() || ta.value.trim()) return;
+          setTimeout(async () => {
+            const text = ta?.value || '';
+            const lang = detectLanguage(text);
+            if (tab !== 'dich' || !(lang === 'cjk' || (lang === 'other' && countWords(text) >= 20))) return;
+            ta.value = ''; pending = true; await flush();
+            await guard(() => S.saveDraft(c, { goc: text, dich: '' }));
+            tab = 'gocedit'; renderTab(); updateLabel();
+            toast('Đã nhận là bản gốc, chuyển sang ô Bản gốc.');
+            openGemini(true);
+          });
+        });
+      }
       ta.addEventListener('focus', () => document.body.classList.add('typing'));
       ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta) document.body.classList.remove('typing'); }, 150));
       const onSel = () => { updateFoot(); updateStrip(); };
@@ -727,6 +743,13 @@ async function viewEditor(id, params) {
     tab = t; renderTab(); window.scrollTo(0, 0);
   });
   renderTab();
+
+  if (params.get('gemini') && isDich) {
+    // Tải lại trang thì không gửi thêm lần nữa.
+    currentHash = `#/ch/${c.id}?tab=goc`;
+    history.replaceState(null, '', currentHash);
+    openGemini(true);
+  }
 
   bindTop(top, {
     back: () => go('#/story/' + story.id),
@@ -894,7 +917,9 @@ async function viewImport(params) {
         }
         const r = await S.importChapters(story, parsed.chapters, side, status);
         toast(`Đã nhập ${r.created} chương mới${r.merged ? `, ghép ${r.merged} chương có sẵn` : ''}.`);
-        go('#/story/' + story.id);
+        // Nhập một chương gốc chưa dịch: mở luôn chương đó và gửi sang Gemini.
+        const only = r.chapters.length === 1 && side === 'goc' && !r.chapters[0].dich?.trim() && settings.geminiAuto;
+        go(only ? `#/ch/${r.chapters[0].id}?tab=goc&gemini=1` : '#/story/' + story.id);
       }
     };
   };
