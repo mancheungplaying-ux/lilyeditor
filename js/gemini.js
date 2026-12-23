@@ -94,9 +94,10 @@ export const TIMES = { poll: 1000, open: 45000, idle: 300000, openQuiet: 15000, 
  * @param o.signal AbortSignal để dừng
  * @param o.onProgress ({stage:'open'|'send'|'wait', text, hidden, noSkill})
  *   noSkill: không chọn được kỹ năng trong bảng chọn, tiện ích đã gọi tên kỹ năng bằng chữ
+ * @param o.session đối tượng dùng chung giữa các lượt, để nhận ra trang Gemini của lượt trước chưa tải lại xong
  * @returns {Promise<string>}
  */
-export async function runJob({ call, goc, settings, byText = false, signal, onProgress = () => {}, sleep = wait, times = TIMES }) {
+export async function runJob({ call, goc, settings, byText = false, signal, onProgress = () => {}, sleep = wait, times = TIMES, session = {} }) {
   // Tiện ích nhận ra câu trả lời theo cặp job + part; mỗi lượt dịch chỉ có một phần.
   const ref = { job: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), part: 0 };
   const skill = cleanSkill(settings.geminiSkill);
@@ -130,7 +131,9 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
     for (let waited = 0; ; waited += times.poll) {
       await sleep(times.poll);
       check();
-      const r = await call('ready');
+      // Trang của lượt trước còn đó nghĩa là Gemini chưa chuyển sang cuộc trò chuyện mới; gửi lúc này sẽ mất.
+      const stale = session.ref && waited < times.openQuiet && (await call('poll', session.ref))?.ok;
+      const r = stale ? { ok: false, code: 'loading' } : await call('ready');
       if (r?.ok) break;
       onProgress({ stage: 'open', step: `Đợi trang Gemini (${Math.round((waited + times.poll) / 1000)} giây)` });
       // Chưa đăng nhập thì cần người dùng thao tác trên cửa sổ đó.
@@ -143,6 +146,7 @@ export async function runJob({ call, goc, settings, byText = false, signal, onPr
     if (!quiet && (await must('ready')).hidden) { await must('show'); await sleep(times.poll / 2); }
     check();
     sent = true;
+    session.ref = ref;
     const message = { ...ref, skill: byText ? '' : skill, text: buildPrompt({ prompt: settings.geminiPrompt, skill, byText }, goc) };
     const { picked } = await watchSteps(must('submit', { ...message, needSkill: quiet }).catch(async (err) => {
       if (err.code !== 'need-show') throw err;

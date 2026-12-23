@@ -24,6 +24,8 @@ Tiện ích mở trang gemini.google.com bằng tài khoản bạn đang đăng 
 
 Chương được gửi trong một lần. Ô chat Gemini nhận khoảng 32.000 ký tự một lần; dài hơn thì app báo để bạn tách chương. Chương rất dài cũng có thể bị Gemini dịch thiếu đoạn; app đếm số đoạn và báo khi lệch với bản gốc.
 
+**Dịch nhiều chương:** ở trang bộ truyện, bấm **Dịch tiếp … chương chưa dịch**, chọn chương bắt đầu và số chương. App dịch lần lượt, lưu từng chương, và dừng khi gặp lỗi. Mỗi chương là một lượt hỏi, nên truyện dài có thể hết hạn mức giữa chừng; khi có lại hạn mức, bấm tiếp là app dịch từ chương còn thiếu.
+
 Bấm **Dừng** lúc nào cũng được. Chương đã có bản dịch thì app hỏi trước khi thay, và bản cũ vẫn nằm trong Lịch sử phiên bản.
 
 ## Khi Gemini đổi giao diện

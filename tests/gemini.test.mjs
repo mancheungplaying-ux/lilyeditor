@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLike, buildPrompt, looksWrong, cleanSkill, runJob, errorText, extOutdated } from '../js/gemini.js';
 
-const TIMES = { poll: 1000, open: 5000, idle: 20000, stable: 2, stableUnsure: 4 };
+const TIMES = { poll: 1000, open: 5000, openQuiet: 5000, idle: 20000, stable: 2, stableUnsure: 4 };
 const para = (n) => '林'.repeat(n - 1) + '。';
 const settings = { geminiSkill: '/dich-truyen', geminiPrompt: 'Dịch.', geminiUrl: 'https://gemini.google.com/app' };
 
@@ -114,4 +114,16 @@ test('chạy ngầm: câu trả lời thiếu đoạn thì hiện cửa sổ và
     poll: () => ({ ok: true, generating: false, done: true, hidden: !shown, text: shown ? 'a\nb\nc' : 'a' }),
   } });
   assert.equal(await run(f, '一\n二\n三', { settings: { ...settings, geminiQuiet: true } }), 'a\nb\nc');
+});
+
+test('lượt sau đợi trang Gemini của lượt trước tải lại xong rồi mới gửi', async () => {
+  const session = {};
+  await run(fake(), '一\n二', { session });
+  const old = session.ref.job;
+  let left = 3;
+  const f = fake({ override: { poll: (d) => (d.job !== old ? null : left-- > 0 ? { ok: true, text: '' } : { ok: false, code: 'lost' }) } });
+  await run(f, '一\n二', { session });
+  const cmds = f.log.map((l) => l.cmd);
+  assert.deepEqual(cmds.slice(0, cmds.indexOf('ready')), ['open', 'poll', 'poll', 'poll', 'poll']);
+  assert.notEqual(session.ref.job, old);
 });

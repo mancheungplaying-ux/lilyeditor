@@ -145,6 +145,10 @@ body.hidebars .top{transform:translateY(-110%)}
 .scrim.center{align-items:center;padding:16px}
 .scrim.center .sheet{border-radius:16px;max-width:420px;padding:16px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + 64px + env(safe-area-inset-bottom));z-index:60;background:var(--on);color:var(--s);border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:92vw;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+/* Lượt dịch hàng loạt đang chạy, khi bảng của nó đã đóng */
+.batchpill{position:fixed;left:16px;bottom:calc(var(--nav) + 24px + env(safe-area-inset-bottom));z-index:27;border:1px solid var(--ol);border-radius:20px;background:var(--s1);color:var(--on);padding:10px 14px;font:inherit;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.editor-view .batchpill{bottom:calc(var(--nav) + 60px + env(safe-area-inset-bottom))}
+body.typing .batchpill,body.focus .batchpill{display:none}
 .toast button{border:0;background:none;color:var(--p);font-weight:700;filter:brightness(1.6)}
 
 /* Xem trước tách chương */
@@ -164,6 +168,8 @@ body.hidebars .top{transform:translateY(-110%)}
   .tools{left:84px;bottom:0}
   .fab{bottom:24px}
   .toast{bottom:24px}
+  .batchpill{left:100px;bottom:24px}
+  .editor-view .batchpill{bottom:60px}
   .editor-view main{padding-bottom:64px}
   .stick-bottom{bottom:8px}
 }
