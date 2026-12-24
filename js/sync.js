@@ -23,6 +23,7 @@ const set = (patch) => { Object.assign(state, patch); emit({ type: 'state' }); }
  */
 let open = null;
 export const setOpenDoc = (doc) => { open = doc; };
+export const getOpenDoc = () => open;
 
 // ---------- Phiên đăng nhập ----------
 const readSession = () => { try { return JSON.parse(localStorage.getItem(SESSION)); } catch { return null; } };

@@ -6,9 +6,11 @@ import { overview, paragraphRange } from './checks.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
 import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
+import { newBatch, batchRunning, batchStoryId } from './batch-ui.js';
+import { needsTranslation } from './gemini-batch.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.3.6';
+export const APP_VERSION = '0.3.7';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
@@ -285,6 +287,9 @@ async function viewStory(id, tab) {
     if (!chapters.length) {
       html += `<div class="empty"><h2>Chưa có chương nào</h2><button class="btn pri" data-a="new">Chương mới</button><button class="btn" data-a="import">${isDich ? 'Nhập bản gốc' : 'Nhập từ .txt'}</button></div>`;
     }
+    const todo = isDich ? chapters.filter(needsTranslation) : [];
+    if (batchRunning() && batchStoryId() === id) html += '<button class="btn block" data-a="batch">Đang dịch hàng loạt · Xem</button>';
+    else if (todo.length) html += `<button class="btn block" data-a="batch">Dịch tiếp ${todo.length} chương chưa dịch</button>`;
     html += '<div class="list">' + chapters.map((c) => {
       let meta, warn = false;
       if (isDich) {
@@ -302,6 +307,7 @@ async function viewStory(id, tab) {
     tb.onclick = async (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'new') return newChapter(story);
+      if (a === 'batch') return batchSheet(story, todo);
       if (a === 'import') return go(`#/import?story=${id}&side=${isDich ? 'goc' : 'content'}`);
       const more = e.target.closest('[data-more]');
       if (more) return chapterMenu(story, chapters.find((c) => c.id === more.dataset.more), () => viewStory(id, 'chapters'));
@@ -335,6 +341,31 @@ async function viewStory(id, tab) {
       }
       if (v === 'export') exportSheet(story);
       if (v === 'info') { skipGuard = true; location.hash = `#/story/${id}/info`; viewStory(id, 'info'); }
+    },
+  });
+}
+
+// ----- Dịch lần lượt các chương chưa dịch -----
+/** Ghi bản dịch vừa nhận. Trả về false nếu chương đã có bản dịch (người dùng hoặc máy khác vừa thêm). */
+async function saveBatchResult(id, text) {
+  // Chương có thể đang mở trong trình soạn thảo: đợi nó ghi nháp xong rồi cập nhật cả màn hình.
+  const doc = () => { const d = Sync.getOpenDoc(); return d?.id === id ? d : null; };
+  while (doc() && !doc().get()) await new Promise((r) => setTimeout(r, 200));
+  const c = await S.getChapter(id);
+  if (!needsTranslation(c)) return false;
+  await S.saveDraft(c, { dich: text, ...(c.status === 'Chưa dịch' ? { status: 'Đang dịch' } : {}) });
+  doc()?.apply(structuredClone(c));
+  return true;
+}
+function batchSheet(story, chapters) {
+  newBatch({
+    story, chapters, settings, saveSettings, load: S.getChapter, save: saveBatchResult,
+    changed: async () => {
+      // Đang xem danh sách chương thì cập nhật tại chỗ, giữ nguyên vị trí cuộn.
+      if (location.hash !== '#/story/' + story.id) return;
+      const y = window.scrollY;
+      await viewStory(story.id, 'chapters');
+      window.scrollTo(0, y);
     },
   });
 }
@@ -601,6 +632,7 @@ async function viewEditor(id, params) {
   cleanup.push(() => geminiSheet?.close());
   const openGemini = async (auto = false) => {
     await flush();
+    if (batchRunning()) return toast('Đang dịch hàng loạt. Đợi xong hoặc bấm Dừng rồi dịch chương này.');
     if (!paragraphs(c.goc).length) {
       toast('Dán bản gốc vào đây trước.');
       tab = 'gocedit'; renderTab(); ta.focus();

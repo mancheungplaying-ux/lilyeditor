@@ -28,14 +28,27 @@ export function geminiSettingsSheet(settings, save, onClose) {
   pingExtension().then((r) => { s.el.querySelector('.g-ext').innerHTML = `<div class="grow">${extStatus(r)}</div>`; });
 }
 
-const NO_SKILL = (name) => `Không chọn được “${name}” trong bảng chọn của Gemini, nên đã gọi tên kỹ năng bằng chữ. Hãy kiểm tra giọng dịch.`;
+export const NO_SKILL = (name) => `Không chọn được “${name}” trong bảng chọn của Gemini, nên đã gọi tên kỹ năng bằng chữ. Hãy kiểm tra giọng dịch.`;
 const guide = `<a href="${GUIDE_URL}" target="_blank" rel="noopener">Hướng dẫn cài</a>`;
-const extStatus = (r) => (r.ok && extOutdated(r.version) ? `Tiện ích đang là bản cũ (${esc(r.version)}), cần bản ${MIN_EXT}. Chép đè tệp mới, bấm ⟳ ở chrome://extensions rồi tải lại trang này. ${guide}`
+export const extStatus = (r) => (r.ok && extOutdated(r.version) ? `Tiện ích đang là bản cũ (${esc(r.version)}), cần bản ${MIN_EXT}. Chép đè tệp mới, bấm ⟳ ở chrome://extensions rồi tải lại trang này. ${guide}`
   : r.ok ? `✓ Đã nối với tiện ích (bản ${esc(r.version)}).`
   : `${esc(errorText(r))} ${r.code === 'no-ext' ? `Tiện ích chỉ cài được trên Chrome hoặc Edge của máy tính. ${guide}` : ''}`);
 
 const appVersion = () => document.documentElement.dataset.version || '';
-const logBtn = '<button class="btn" data-a="log">Sao chép nhật ký</button>';
+export const STAGES = { open: 'Đang mở Gemini…', send: 'Đang chọn kỹ năng và gửi…', wait: 'Gemini đang dịch…' };
+/** Dùng chung cho mọi lượt dịch vì chỉ có một cửa sổ Gemini. */
+export const geminiSession = {};
+
+/** Sao chép nhật ký để người dùng gửi khi báo lỗi. Không có nội dung truyện. */
+export async function copyLog({ version, skill, length, stage, error }) {
+  const r = await callExtension('trace', {}, 3000);
+  const steps = r.ok ? r.steps.map((s) => `${new Date(s.t).toLocaleTimeString('vi-VN')} ${s.text}`) : [`không đọc được trang Gemini: ${r.code}`];
+  const text = [`LilyEditor ${appVersion()}, tiện ích ${version || 'chưa thấy'}`, `kỹ năng: ${skill}; bản gốc ${length} ký tự`,
+    stage ? `đang ở bước: ${stage}` : `lỗi: ${error?.code || 'không'} ${error?.detail || ''}`, ...steps].join('\n');
+  try { await navigator.clipboard.writeText(text); toast('Đã sao chép nhật ký.'); } catch { toast('Trình duyệt không cho sao chép.'); }
+}
+
+export const logBtn = '<button class="btn" data-a="log">Sao chép nhật ký</button>';
 
 /**
  * @param o {goc, hasDich, settings, save, onResult(text, note), auto}
@@ -60,7 +73,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
     const skill = cleanSkill(settings.geminiSkill);
     const info = `<p class="small muted">${countWords(goc).toLocaleString('vi-VN')} chữ, gửi trong một lần · kỹ năng: <b>${esc(skill || 'chưa đặt')}</b></p>`;
     if (ctl) {
-      const stage = { open: 'Đang mở Gemini…', send: 'Đang chọn kỹ năng và gửi…', wait: 'Gemini đang dịch…' }[prog.stage];
+      const stage = STAGES[prog.stage];
       main.innerHTML = `${info}<p role="status"><b>${stage}</b>${prog.text ? ` đã nhận ${countWords(prog.text).toLocaleString('vi-VN')} chữ` : prog.step ? `<br><span class="small muted">${esc(prog.step)}</span>` : ''}</p>
         ${prog.text ? `<p class="small muted g-peek">${esc(prog.text.slice(-160))}</p>` : ''}
         ${prog.noSkill ? `<p class="small muted">${esc(NO_SKILL(skill))}</p>` : ''}
@@ -78,15 +91,6 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
       ${error?.code?.startsWith('skill-') ? '<button class="btn" data-a="bytext">Gửi kèm tên kỹ năng bằng chữ</button>' : ''}
       ${error ? logBtn : ''}<button class="btn" data-a="settings">Cài đặt</button></div>`;
     if (error) s.el.querySelector('details').open = true;
-  };
-
-  // Nhật ký để người dùng gửi khi báo lỗi. Không có nội dung truyện.
-  const copyLog = async () => {
-    const r = await callExtension('trace', {}, 3000);
-    const steps = r.ok ? r.steps.map((s) => `${new Date(s.t).toLocaleTimeString('vi-VN')} ${s.text}`) : [`không đọc được trang Gemini: ${r.code}`];
-    const text = [`LilyEditor ${appVersion()}, tiện ích ${ext?.version || 'chưa thấy'}`, `kỹ năng: ${cleanSkill(settings.geminiSkill)}; bản gốc ${goc.length} ký tự`,
-      ctl ? `đang ở bước: ${prog.stage}` : `lỗi: ${error?.code || 'không'} ${error?.detail || ''}`, ...steps].join('\n');
-    try { await navigator.clipboard.writeText(text); toast('Đã sao chép nhật ký.'); } catch { toast('Trình duyệt không cho sao chép.'); }
   };
 
   const finish = async (answer, note = '') => {
@@ -109,7 +113,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
     let answer = null;
     try {
       answer = await runJob({
-        call: callExtension, goc, settings, byText, signal: ctl.signal, sleep: steadyWait,
+        call: callExtension, goc, settings, byText, signal: ctl.signal, sleep: steadyWait, session: geminiSession,
         onProgress: (p) => { prog = p; render(); },
       });
     } catch (err) {
@@ -127,7 +131,7 @@ export function translateSheet({ goc, hasDich, settings, save, onResult, auto = 
     if (a === 'run') run();
     if (a === 'bytext') run(true);
     if (a === 'stop' && ctl) { b.disabled = true; ctl.abort(); }
-    if (a === 'log') copyLog();
+    if (a === 'log') copyLog({ version: ext?.version, skill: cleanSkill(settings.geminiSkill), length: goc.length, stage: ctl && prog.stage, error });
     if (a === 'show') callExtension('show');
     if (a === 'accept') finish(error.answer);
     if (a === 'hand') finish(s.el.querySelector('[name=hand]').value);
