@@ -8,15 +8,17 @@ import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
 import { newBatch, batchRunning, batchStoryId } from './batch-ui.js';
 import { needsTranslation } from './gemini-batch.js';
+import { listNames, buildIndex, findNames, markNames } from './names.js';
+import { notebookView, chapterNamesSheet, scanInto, scanMessage } from './names-ui.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.3.7';
+export const APP_VERSION = '0.4.0';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
   mode: 'dich', theme: 'light', fontSize: 18, lineHeight: 1.7, lastByMode: {},
-  smartQuotes: true, smartDash: true, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
+  smartQuotes: true, smartDash: true, nameMarks: true, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
   ...GEMINI_DEFAULTS,
 };
 let settings = { ...DEFAULTS };
@@ -84,7 +86,7 @@ function shell({ top, body, nav = 'lib', fab = null, editor = false }) {
     const b = e.target.closest('button'); if (!b) return;
     const n = b.dataset.n;
     if (n === 'lib') go('#/');
-    if (n === 'nb') go('#/notebook');
+    if (n === 'nb') { const m = location.hash.match(/^#\/(?:story|notebook)\/([^/?]+)/); go('#/notebook' + (m ? '/' + m[1] : '')); }
     if (n === 'io') go('#/io');
     if (n === 'ed') {
       const id = settings.lastByMode[settings.mode];
@@ -113,7 +115,7 @@ async function route() {
     if (parts[0] === 'ch') return await viewEditor(parts[1], params);
     if (parts[0] === 'import') return await viewImport(params);
     if (parts[0] === 'io') return await viewIO();
-    if (parts[0] === 'notebook') return await viewNotebook();
+    if (parts[0] === 'notebook') return await viewNotebook(parts[1]);
     go('#/');
   } catch (err) {
     console.error(err);
@@ -148,7 +150,7 @@ async function viewLibrary() {
   const last = lastId && await S.getChapter(lastId);
   const lastStory = last && !last.trashedAt && stories.find((s) => s.id === last.storyId);
   const todayWords = mode === 'viet' ? await S.getTodayWords() : 0;
-  const filters = ['Tất cả', ...S.STORY_STATUS[mode].slice(0, 3)];
+  const filters = ['Tất cả', ...S.STORY_STATUS[mode].slice(0, mode === 'dich' ? 4 : 3)];
   let filter = 'Tất cả', q = '';
 
   const body = h(`<div>
@@ -178,7 +180,7 @@ async function viewLibrary() {
     if (!stories.length) {
       list.innerHTML = `<div class="empty"><h2>Chưa có bộ truyện ${mode === 'dich' ? 'dịch' : 'viết'} nào</h2><p>Tạo bộ đầu tiên${mode === 'dich' ? ', nhập bản gốc từ tệp .txt, hoặc thử bộ mẫu.' : '.'}</p>
         <button class="btn pri" data-a="new">Tạo bộ truyện đầu tiên</button>
-        ${mode === 'dich' ? '<button class="btn" data-a="import">Nhập từ .txt</button><button class="btn tonal" data-a="sample">Thử bộ mẫu “Trăng trên sông”</button>' : '<button class="btn" data-a="import">Nhập chương từ .txt</button>'}</div>`;
+        ${mode === 'dich' ? '<button class="btn" data-a="import">Nhập từ .txt</button><button class="btn" data-a="beta">Nhập bản dịch có sẵn để beta</button><button class="btn tonal" data-a="sample">Thử bộ mẫu “Trăng trên sông”</button>' : '<button class="btn" data-a="import">Nhập chương từ .txt</button>'}</div>`;
       return;
     }
     if (!shown.length) { list.innerHTML = '<div class="empty">Không có bộ truyện nào khớp.</div>'; return; }
@@ -196,6 +198,7 @@ async function viewLibrary() {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'new') return newStorySheet(mode);
     if (a === 'import') return go('#/import?side=' + (mode === 'dich' ? 'goc' : 'content'));
+    if (a === 'beta') return go('#/import?side=dich&beta=1');
     if (a === 'sample') return loadSample();
     const it = e.target.closest('.item'); if (it) go('#/story/' + it.dataset.id);
   };
@@ -206,10 +209,11 @@ async function viewLibrary() {
     body, nav: 'lib',
     fab: async () => {
       const v = await menu('Thêm', mode === 'dich'
-        ? [{ icon: 'plus', label: 'Truyện dịch mới', value: 'new' }, { icon: 'file', label: 'Nhập bản gốc từ .txt hoặc dán', value: 'import' }, { icon: 'book', label: 'Thêm bộ mẫu “Trăng trên sông”', value: 'sample' }]
+        ? [{ icon: 'plus', label: 'Truyện dịch mới', value: 'new' }, { icon: 'file', label: 'Nhập bản gốc từ .txt hoặc dán', value: 'import' }, { icon: 'edit', label: 'Nhập bản dịch có sẵn để beta', value: 'beta' }, { icon: 'book', label: 'Thêm bộ mẫu “Trăng trên sông”', value: 'sample' }]
         : [{ icon: 'plus', label: 'Truyện viết mới', value: 'new' }, { icon: 'file', label: 'Nhập chương từ .txt hoặc dán', value: 'import' }]);
       if (v === 'new') newStorySheet(mode);
       if (v === 'import') go('#/import?side=' + (mode === 'dich' ? 'goc' : 'content'));
+      if (v === 'beta') go('#/import?side=dich&beta=1');
       if (v === 'sample') loadSample();
     },
   });
@@ -261,10 +265,10 @@ async function viewStory(id, tab) {
     <div class="row" style="flex-wrap:nowrap;gap:10px;margin-bottom:6px"><div class="cover">${esc(story.title.trim()[0] || '?')}</div>
       <div class="grow"><div class="small muted">${esc(isDich ? [story.titleGoc, story.originalAuthor].filter(Boolean).join(' · ') : story.author)}</div>
       <div class="small"><span class="status" data-s="${esc(story.status)}">${esc(story.status)}</span> <span class="muted">${chapters.length} chương${isDich ? ` · ${chapters.filter(S.isTranslated).length} đã dịch` : ''}</span></div></div></div>
-    <div class="tabs"><button data-t="chapters">Chương</button><button data-t="info">Thông tin</button></div>
+    <div class="tabs"><button data-t="chapters">Chương</button><button data-t="notebook">Sổ tay</button><button data-t="info">Thông tin</button></div>
     <div class="tabbody"></div></div>`);
   body.querySelector(`[data-t="${tab}"]`)?.classList.add('on');
-  body.querySelector('.tabs').onclick = (e) => { const t = e.target.closest('button')?.dataset.t; if (t) { skipGuard = true; location.hash = `#/story/${id}${t === 'info' ? '/info' : ''}`; viewStory(id, t); } };
+  body.querySelector('.tabs').onclick = (e) => { const t = e.target.closest('button')?.dataset.t; if (t === 'notebook') return go('#/notebook/' + id); if (t) { skipGuard = true; location.hash = `#/story/${id}${t === 'info' ? '/info' : ''}`; viewStory(id, t); } };
   const tb = body.querySelector('.tabbody');
 
   if (tab === 'info') {
@@ -297,7 +301,7 @@ async function viewStory(id, tab) {
         const o = ov.get(c.id);
         const n = o.alerts.filter((a) => a.level === 'warn').length;
         warn = n > 0;
-        meta = `${p.dich}/${p.goc} đoạn dịch${n ? ` · ${n} lưu ý` : ''}`;
+        meta = `${p.goc ? `${p.dich}/${p.goc} đoạn dịch` : p.dich ? `${p.dich} đoạn, không có bản gốc` : 'Chưa có chữ'}${n ? ` · ${n} lưu ý` : ''}`;
       } else {
         meta = `${countWords(c.content).toLocaleString('vi-VN')} chữ${c.outline ? ' · ' + esc(c.outline.split('\n')[0]) : ''}`;
       }
@@ -547,7 +551,32 @@ async function viewEditor(id, params) {
       }
     }
   };
-  const autosize = () => { if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; updateFoot(); };
+  // ----- Tô màu tên riêng: ô chữ không tô màu được, nên một lớp giống hệt nằm ngay phía sau -----
+  let nameIndex, gocIndex;
+  const loadNames = () => { const l = listNames(story); nameIndex = buildIndex(l); gocIndex = buildIndex(l, 'goc'); };
+  loadNames();
+  const paintNames = () => {
+    const back = wrap.querySelector('.hlback'); if (!back) return;
+    back.innerHTML = settings.nameMarks ? markNames(ta.value, tab === 'gocedit' ? gocIndex : nameIndex) : '';
+  };
+  const namesChanged = () => { loadNames(); if (ta) paintNames(); else renderTab(); };
+  const jumpToName = (name, from = ta.selectionEnd) => {
+    const all = findNames(ta.value, nameIndex).filter((f) => f.entry.name === name);
+    const f = all.find((x) => x.start >= from) || all[0];
+    if (f) selectRange(f.start, f.end); else toast(`Không thấy “${name}” trong chương này.`);
+  };
+  const openNames = async () => {
+    if (isDich && tab !== 'dich') { tab = 'dich'; renderTab(); }
+    await flush();
+    chapterNamesSheet({
+      story, found: findNames(ta.value, nameIndex), selected: ta.value.slice(ta.selectionStart, ta.selectionEnd), marks: settings.nameMarks,
+      setMarks: (on) => { settings.nameMarks = on; saveSettings(); paintNames(); },
+      jump: (entry) => jumpToName(entry.name),
+      scan: async () => { const n = await scanInto(story, [c]); namesChanged(); toast(scanMessage(n)); },
+      changed: namesChanged,
+    });
+  };
+  const autosize = () => { if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; paintNames(); updateFoot(); };
   const updateFoot = () => {
     const f = wrap.querySelector('.edfoot'); if (!f || !ta) return;
     const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
@@ -593,9 +622,9 @@ async function viewEditor(id, params) {
   const common = `${T('undo', icon('undo'), 'Hoàn tác')}${T('redo', icon('redo'), 'Làm lại')}<span class="sep"></span>${T('scene', '✱✱✱', 'Ngắt cảnh * * *')}${T('b', '<b>B</b>', 'In đậm')}${T('i', '<i>I</i>', 'In nghiêng')}`;
   const renderTools = () => {
     if (isDich) {
-      tools.innerHTML = prevNext + T('gemini', 'Gemini', 'Dịch bằng Gemini') + (ta ? `${common}${T('note', icon('note'), 'Ghi chú dịch giả')}${tab === 'dich' ? T('gocline', 'Gốc', 'Hiện đoạn gốc tương ứng') : ''}${T('find', icon('search'), 'Tìm và thay')}` : '');
+      tools.innerHTML = prevNext + T('gemini', 'Gemini', 'Dịch bằng Gemini') + T('names', 'Tên riêng', 'Tên riêng trong chương') + (ta ? `${common}${T('note', icon('note'), 'Ghi chú dịch giả')}${tab === 'dich' ? T('gocline', 'Gốc', 'Hiện đoạn gốc tương ứng') : ''}${T('find', icon('search'), 'Tìm và thay')}` : '');
     } else {
-      tools.innerHTML = `${T('focus', icon('focus'), 'Tập trung')}${common}${T('dash', '—', 'Gạch thoại')}${T('quote', '“ ”', 'Ngoặc kép')}${T('outline', icon('list'), 'Dàn ý')}${T('find', icon('search'), 'Tìm và thay')}<span class="sep"></span>${prevNext}`;
+      tools.innerHTML = `${T('focus', icon('focus'), 'Tập trung')}${common}${T('dash', '—', 'Gạch thoại')}${T('quote', '“ ”', 'Ngoặc kép')}${T('outline', icon('list'), 'Dàn ý')}${T('names', 'Tên riêng', 'Tên riêng trong chương')}${T('find', icon('search'), 'Tìm và thay')}<span class="sep"></span>${prevNext}`;
     }
   };
   tools.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
@@ -610,6 +639,7 @@ async function viewEditor(id, params) {
     if (k === 'outline') return outlineSheet();
     if (k === 'find') return findSheet();
     if (k === 'gemini') return openGemini();
+    if (k === 'names') return openNames();
     if (!ta) return;
     if (k === 'undo') { ta.focus(); document.execCommand('undo'); return; }
     if (k === 'redo') { ta.focus(); document.execCommand('redo'); return; }
@@ -717,7 +747,7 @@ async function viewEditor(id, params) {
       wrap.onclick = null;
       const ps = paragraphs(c.goc);
       wrap.innerHTML = `<div class="ed-title" style="color:var(--onv)">${esc(c.titleGoc || '(chưa có tiêu đề gốc)')}</div>
-        ${ps.length ? `<div class="paras">${ps.map((p, i) => `<p><small>${i + 1}</small><span>${esc(p)}</span></p>`).join('')}</div>` : '<div class="empty">Chương này chưa có bản gốc. <button class="btn sm" data-a="editgoc">Thêm bản gốc</button></div>'}
+        ${ps.length ? `<div class="paras">${ps.map((p, i) => `<p><small>${i + 1}</small><span>${settings.nameMarks ? markNames(p, gocIndex) : esc(p)}</span></p>`).join('')}</div>` : '<div class="empty">Chương này chưa có bản gốc. <button class="btn sm" data-a="editgoc">Thêm bản gốc</button></div>'}
         <p class="small muted">Bản gốc chỉ đọc. Muốn sửa, chọn “Sửa bản gốc” trong menu ⋯.</p>`;
       wrap.onclick = (e) => { if (e.target.closest('[data-a=editgoc]')) { tab = 'gocedit'; renderTab(); } };
     } else {
@@ -727,7 +757,7 @@ async function viewEditor(id, params) {
       wrap.innerHTML = `${!isDich ? `<div class="goalbar"><span class="gtxt">${c.wordGoal ? '' : 'Chưa đặt mục tiêu số chữ'}</span><div class="progress"><i style="width:0"></i></div><button class="btn sm" data-a="goal">Mục tiêu</button></div>` : ''}
         ${tab === 'gocedit' ? '<div class="alert warn">Đang sửa bản gốc.<button class="btn sm" data-a="donegoc">Xong</button></div>' : ''}
         <input class="ed-title" placeholder="Tên chương" value="${esc(titleVal)}" aria-label="Tên chương">
-        <textarea class="page" spellcheck="true" lang="${tab === 'gocedit' ? 'zh' : 'vi'}" placeholder="${isDich ? (tab === 'gocedit' ? 'Dán bản gốc…' : 'Bắt đầu dịch…') : 'Bắt đầu viết…'}" aria-label="Nội dung chương"></textarea>
+        <div class="pagebox"><div class="page hlback" aria-hidden="true"></div><textarea class="page" spellcheck="true" lang="${tab === 'gocedit' ? 'zh' : 'vi'}" placeholder="${isDich ? (tab === 'gocedit' ? 'Dán bản gốc…' : 'Bắt đầu dịch…') : 'Bắt đầu viết…'}" aria-label="Nội dung chương"></textarea></div>
         <div class="edfoot"></div>`;
       ta = wrap.querySelector('textarea');
       ta.value = c[field] || '';
@@ -776,6 +806,8 @@ async function viewEditor(id, params) {
     tab = t; renderTab(); window.scrollTo(0, 0);
   });
   renderTab();
+  const find = params.get('find');
+  if (find && ta) requestAnimationFrame(() => ta && jumpToName(find, 0));
 
   if (params.get('gemini') && isDich) {
     // Tải lại trang thì không gửi thêm lần nữa.
@@ -845,11 +877,12 @@ async function viewImport(params) {
   const fixedStory = params.get('story') ? await S.getStory(params.get('story')) : null;
   const type = fixedStory ? fixedStory.type : settings.mode;
   let side = params.get('side') || (type === 'dich' ? 'goc' : 'content');
-  let parsed = null, rawText = '', sideManual = false, detected = null;
+  const beta = type === 'dich' && params.has('beta'); // nhập bản dịch có sẵn để biên tập
+  let parsed = null, rawText = '', sideManual = beta, detected = null;
 
   const body = h('<div></div>');
   const { top } = shell({
-    top: `<button class="ib" data-act="back" aria-label="Quay lại">${icon('back')}</button><h1>${fixedStory ? 'Nhập vào: ' + esc(fixedStory.title) : 'Nhập bản thảo'}</h1>${themeBtn}`,
+    top: `<button class="ib" data-act="back" aria-label="Quay lại">${icon('back')}</button><h1>${fixedStory ? 'Nhập vào: ' + esc(fixedStory.title) : beta ? 'Nhập bản dịch để beta' : 'Nhập bản thảo'}</h1>${themeBtn}`,
     body, nav: 'io',
   });
   bindTop(top, { back: () => (parsed ? (parsed = null, step1()) : history.length > 1 ? history.back() : go('#/')) });
@@ -874,14 +907,14 @@ async function viewImport(params) {
       if (s) { side = s; sideManual = true; body.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === s)); }
       if (e.target.closest('[data-t="file"]')) {
         const f = await pickFile('.txt,text/plain');
-        if (f) { rawText = f.text; tx.value = f.text; sideManual = false; autoSide(); }
+        if (f) { rawText = f.text; tx.value = f.text; sideManual = beta; autoSide(); }
       }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a && a.startsWith('sample')) {
         e.preventDefault();
         const url = { sample1: 'samples/mau-tach-chuong.txt', sample2: 'samples/ban-goc.txt', sample3: 'samples/ban-dich.txt' }[a];
         tx.value = rawText = await (await fetch(url)).text();
-        sideManual = false; autoSide();
+        sideManual = beta; autoSide();
       }
       if (a === 'split') {
         rawText = tx.value;
@@ -909,7 +942,7 @@ async function viewImport(params) {
     const byNum = new Set(existing.filter((c) => c.number != null && !c[side]).map((c) => String(c.number)));
     const nWarn = parsed.warnings.filter((w) => w.level === 'warn').length;
     const statuses = S.CHAPTER_STATUS[type];
-    const defStatus = type === 'dich' ? (side === 'goc' ? 'Chưa dịch' : 'Đã dịch') : 'Nháp';
+    const defStatus = type === 'dich' ? (side === 'goc' ? 'Chưa dịch' : beta ? 'Đang beta' : 'Đã dịch') : 'Nháp';
     const m = parsed.meta;
     body.innerHTML = `<div class="card"><b>Nhận diện ${parsed.chapters.length} chương</b>${nWarn ? ` · <span style="color:var(--wf)">${nWarn} cảnh báo</span>` : ''}
         ${m.title || m.author || m.originalAuthor ? `<div class="small muted">${esc([m.title, m.author || m.originalAuthor, m.translator].filter(Boolean).join(' · '))}</div>` : ''}
@@ -946,10 +979,13 @@ async function viewImport(params) {
             type, title: m.title || 'Bộ truyện mới', author: m.author || '', originalAuthor: m.originalAuthor || (type === 'dich' ? m.author || '' : ''),
             translator: m.translator || '', genres: m.genres || '', source: m.source || '',
             titleGoc: type === 'dich' && side === 'goc' ? m.title || '' : '',
+            ...(beta && side === 'dich' ? { status: 'Đang beta' } : {}),
           });
         }
         const r = await S.importChapters(story, parsed.chapters, side, status);
-        toast(`Đã nhập ${r.created} chương mới${r.merged ? `, ghép ${r.merged} chương có sẵn` : ''}.`);
+        const names = beta && side === 'dich' ? await scanInto(story, r.chapters) : 0;
+        toast(`Đã nhập ${r.created} chương mới${r.merged ? `, ghép ${r.merged} chương có sẵn` : ''}.${names ? ` Sổ tay có thêm ${names} tên riêng.` : ''}`,
+          names && { label: 'Xem sổ', run: () => go('#/notebook/' + story.id) });
         // Nhập một chương gốc chưa dịch: mở luôn chương đó và gửi sang Gemini.
         const only = r.chapters.length === 1 && side === 'goc' && !r.chapters[0].dich?.trim() && settings.geminiAuto;
         go(only ? `#/ch/${r.chapters[0].id}?tab=goc&gemini=1` : '#/story/' + story.id);
@@ -959,18 +995,27 @@ async function viewImport(params) {
   step1();
 }
 
-// ---------- Sổ tay (giai đoạn 2) ----------
-async function viewNotebook() {
-  applyTheme();
-  const viet = settings.mode === 'viet';
-  const { top } = shell({
-    top: `<h1>Sổ tay</h1><span class="modetag">${MODE_NAME[settings.mode]}</span>${themeBtn}`,
-    body: `<div class="empty"><h2>Sổ tay sẽ có ở giai đoạn 2</h2><p>${viet
-      ? 'Nhân vật (tính cách, mục tiêu, mã gõ tắt), Sơ đồ quan hệ và sự kiện, Tiêu chí bộ truyện, Ghi chú nhanh.'
-      : 'Nhân vật (tên gốc → tên dịch, xưng hô), Thuật ngữ và Kiểm tra hoàn chỉnh 8 quy tắc. Phần Tổng quát sẽ dùng sổ tay để kiểm tên, xưng hô, thuật ngữ.'}</p>
-      <p class="small">Trong lúc chờ, cụm gõ tắt đặt ở <a href="#/io">Đăng và xuất › Cài đặt</a>.</p></div>`,
-    nav: 'nb',
-  });
+// ---------- Sổ tay ----------
+async function viewNotebook(id) {
+  let story = id && await S.getStory(id);
+  if (story?.trashedAt) story = null;
+  if (story) setMode(story.type); else applyTheme();
+  const stories = (await S.listStories()).filter((s) => s.type === settings.mode);
+  if (!story) {
+    const last = settings.lastByMode[settings.mode] && await S.getChapter(settings.lastByMode[settings.mode]);
+    story = stories.find((s) => s.id === last?.storyId) || stories[0];
+  }
+  const body = h('<div></div>');
+  if (story) {
+    body.append(
+      h(`<div class="field"><select class="inp" aria-label="Bộ truyện">${stories.map((s) => `<option value="${s.id}" ${s.id === story.id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></div>`),
+      notebookView({ story, chapters: await S.listChapters(story.id), open: (c, name) => go(`#/ch/${c.id}?${story.type === 'dich' ? 'tab=dich&' : ''}find=${encodeURIComponent(name)}`) }),
+    );
+    body.querySelector('select').onchange = (e) => go('#/notebook/' + e.target.value);
+  } else {
+    body.innerHTML = '<div class="empty"><h2>Chưa có bộ truyện nào</h2><p>Sổ tay ghi tên riêng của từng bộ truyện. Thêm một bộ truyện ở Thư viện trước.</p><a href="#/">Về Thư viện</a></div>';
+  }
+  const { top } = shell({ top: `<h1>Sổ tay</h1><span class="modetag">${MODE_NAME[settings.mode]}</span>${themeBtn}`, body, nav: 'nb' });
   bindTop(top, {});
 }
 
@@ -1113,7 +1158,7 @@ Sync.onSync((e) => {
   if (e.type !== 'changed') return;
   if (e.conflicts.length) toast(`“${e.conflicts[0]}” được sửa ở cả hai máy${e.conflicts.length > 1 ? ` (và ${e.conflicts.length - 1} chương khác)` : ''}. Đã giữ bản mới hơn, bản kia nằm trong Lịch sử phiên bản.`);
   // Vẽ lại danh sách, trừ khi đang soạn, đang nhập liệu hoặc đang mở bảng.
-  if (/^(#\/?|#\/story\/[^/]+)?$/.test(location.hash) && !document.querySelector('.scrim') && !document.activeElement?.matches('input,textarea,select')) { const y = window.scrollY; route().then(() => window.scrollTo(0, y)); }
+  if (/^(#\/?|#\/story\/[^/]+|#\/notebook(\/[^/]+)?)?$/.test(location.hash) && !document.querySelector('.scrim') && !document.activeElement?.matches('input,textarea,select')) { const y = window.scrollY; route().then(() => window.scrollTo(0, y)); }
 });
 Sync.startSync().catch((err) => console.error(err));
 applyTheme();

@@ -8,11 +8,11 @@ const TRASH_DAYS = 30;
 const MAX_VERSIONS = 50;
 
 export const STORY_STATUS = {
-  dich: ['Đang dịch', 'Đã dịch xong', 'Tạm dừng', 'Đang chờ gây quỹ'],
+  dich: ['Đang dịch', 'Đang beta', 'Đã dịch xong', 'Tạm dừng', 'Đang chờ gây quỹ'],
   viet: ['Đang viết', 'Hoàn thành', 'Tạm dừng'],
 };
 export const CHAPTER_STATUS = {
-  dich: ['Chưa dịch', 'Đang dịch', 'Đã dịch', 'Đã duyệt', 'Đã đăng'],
+  dich: ['Chưa dịch', 'Đang dịch', 'Đã dịch', 'Đang beta', 'Đã duyệt', 'Đã đăng'],
   viet: ['Nháp', 'Đang viết', 'Hoàn thành', 'Đã đăng'],
 };
 
@@ -151,7 +151,7 @@ export function chapterProgress(c) {
   return { goc: g, dich: Math.min(d, g || d) };
 }
 export function isTranslated(c) {
-  return ['Đã dịch', 'Đã duyệt', 'Đã đăng'].includes(c.status);
+  return ['Đã dịch', 'Đang beta', 'Đã duyệt', 'Đã đăng'].includes(c.status);
 }
 /** Cảnh báo số chương nhảy/trùng trong danh sách đã lưu. */
 export function sequenceWarnings(chapters) {

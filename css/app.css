@@ -82,7 +82,7 @@ textarea.inp{min-height:120px;resize:vertical;line-height:1.5}
 .cover{width:36px;height:48px;border-radius:4px;background:var(--pc);color:var(--p);display:flex;align-items:center;justify-content:center;font:700 18px var(--serif);flex:none}
 .num{width:36px;flex:none;text-align:center;font-weight:700;color:var(--onv);font-size:13px}
 .status{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;white-space:nowrap;background:var(--s2);color:var(--onv)}
-.status[data-s="Đang dịch"],.status[data-s="Đang viết"]{background:var(--pc);color:var(--p)}
+.status[data-s="Đang dịch"],.status[data-s="Đang beta"],.status[data-s="Đang viết"]{background:var(--pc);color:var(--p)}
 .status[data-s="Đã dịch"],.status[data-s="Hoàn thành"],.status[data-s="Đã duyệt"]{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
 .status[data-s="Đã đăng"]{background:var(--ok);color:var(--s0)}
 .card{background:var(--s1);border-radius:12px;padding:10px 12px;margin:8px 0}
@@ -178,3 +178,19 @@ body.typing .batchpill,body.focus .batchpill{display:none}
 .g-hand{margin-top:14px;border-top:1px solid var(--ol);padding-top:10px}
 .g-hand summary{cursor:pointer;font-weight:600;min-height:32px}
 .g-peek{border-left:3px solid var(--ol);padding-left:8px}
+
+/* Tên riêng: lớp tô màu nằm sau ô chữ, phải cùng phông, cỡ chữ và lề với .page để khớp từng dòng */
+:root{--nm-nguoi:rgba(255,170,60,.42);--nm-noi:rgba(60,170,220,.34);--nm-khac:rgba(160,120,230,.30)}
+.th-dark{--nm-nguoi:rgba(240,150,60,.40);--nm-noi:rgba(70,160,210,.42);--nm-khac:rgba(150,115,225,.46)}
+.pagebox{position:relative}
+.pagebox .page{position:relative;white-space:pre-wrap;overflow-wrap:break-word}
+.pagebox .hlback{position:absolute;inset:0;color:transparent;pointer-events:none;user-select:none}
+mark{background:none;color:inherit;border-radius:3px}
+.nm-nguoi{background:var(--nm-nguoi)}
+.nm-noi{background:var(--nm-noi)}
+.nm-khac{background:var(--nm-khac)}
+.nmtag{font-size:11px;font-weight:600;padding:2px 6px;white-space:nowrap;flex:none}
+.nbhidden{margin-top:14px;border-top:1px solid var(--ol);padding-top:10px}
+.nbhidden summary{cursor:pointer;min-height:32px;font-weight:600}
+/* Safari trên iPhone tự thêm 3px hai bên trong ô chữ */
+@supports (-webkit-touch-callout:none){.pagebox .hlback{padding-left:3px;padding-right:3px}}

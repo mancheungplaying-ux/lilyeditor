@@ -28,6 +28,8 @@ export function mergeRecord(local, remote, base) {
   const merged = {};
   let conflict = false;
   for (const k of new Set([...Object.keys(remote), ...Object.keys(local)])) {
+    // Trường mới chỉ một máy có (ví dụ một tên vừa thêm vào sổ): giữ lại, dù máy kia sửa sau.
+    if (!(k in (base || {})) && !(k in local && k in remote)) { merged[k] = k in local ? local[k] : remote[k]; continue; }
     const hl = h(local[k]), hr = h(remote[k]);
     if (hl === hr || hl === base?.[k]) { merged[k] = remote[k]; continue; }
     if (hr === base?.[k]) { merged[k] = local[k]; continue; }
