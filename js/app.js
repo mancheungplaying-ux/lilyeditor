@@ -12,7 +12,7 @@ import { listNames, buildIndex, findNames, markNames } from './names.js';
 import { notebookView, chapterNamesSheet, scanInto, scanMessage } from './names-ui.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.4.1';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
@@ -557,7 +557,13 @@ async function viewEditor(id, params) {
   loadNames();
   const paintNames = () => {
     const back = wrap.querySelector('.hlback'); if (!back) return;
-    back.innerHTML = settings.nameMarks ? markNames(ta.value, tab === 'gocedit' ? gocIndex : nameIndex) : '';
+    if (!settings.nameMarks) { back.innerHTML = ''; return; }
+    // Ký tự rỗng ở cuối: để dòng trống cuối cùng cũng có chiều cao như trong ô chữ.
+    back.innerHTML = markNames(ta.value, tab === 'gocedit' ? gocIndex : nameIndex) + '\u200b';
+    // Hai lớp phải xuống dòng giống hệt nhau. Cao thấp khác nhau là đã lệch: thử lề kia, vẫn lệch thì thà không tô còn hơn tô sai chỗ.
+    const fits = () => Math.abs(back.offsetHeight - ta.scrollHeight) < settings.fontSize;
+    back.classList.remove('pad3');
+    if (!fits()) { back.classList.add('pad3'); if (!fits()) { back.classList.remove('pad3'); back.innerHTML = ''; } }
   };
   const namesChanged = () => { loadNames(); if (ta) paintNames(); else renderTab(); };
   const jumpToName = (name, from = ta.selectionEnd) => {
@@ -585,6 +591,12 @@ async function viewEditor(id, params) {
     const g = wrap.querySelector('.goalbar');
     if (g && c.wordGoal) { g.querySelector('i').style.width = Math.min(100, (w / c.wordGoal) * 100) + '%'; g.querySelector('.gtxt').textContent = `${w.toLocaleString('vi-VN')}/${c.wordGoal.toLocaleString('vi-VN')} chữ`; }
   };
+  // Xoay máy hoặc phông chữ tải xong thì chữ xuống dòng khác đi: đo lại.
+  let lastWidth = window.innerWidth;
+  const onWidth = () => { if (window.innerWidth !== lastWidth) { lastWidth = window.innerWidth; autosize(); } };
+  const onFonts = () => autosize();
+  window.addEventListener('resize', onWidth); document.fonts?.addEventListener?.('loadingdone', onFonts);
+  cleanup.push(() => { window.removeEventListener('resize', onWidth); document.fonts?.removeEventListener?.('loadingdone', onFonts); });
   const caretY = (pos) => {
     const m = document.createElement('div');
     const cs = getComputedStyle(ta);
