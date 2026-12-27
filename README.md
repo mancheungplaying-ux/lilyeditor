@@ -23,6 +23,7 @@ Mở http://localhost:8123. Trên điện thoại: đặt thư mục `app/` lên
 - **Dịch bằng Gemini**: dán bản gốc vào chương chưa dịch (hoặc bấm nút **Gemini**) → gửi nguyên chương trong một lần, gọi kỹ năng dịch truyện của bạn trên gemini.google.com qua tiện ích Chrome/Edge, dán bản dịch về. Có nút Dừng và cách làm tay (sao chép/dán) khi không có tiện ích. Cài đặt và **rủi ro cần biết**: xem [extension/README.md](extension/README.md).
 - **Đồng bộ máy tính và điện thoại** qua Supabase: đăng nhập cùng tài khoản, tự gộp khi hai máy cùng sửa. Xem [supabase/README.md](supabase/README.md).
 
+- **Cách đoạn**: ô soạn thảo luôn có một dòng trống giữa hai đoạn (khi mở, dán, bấm Enter). Tệp xuất .txt vẫn mỗi đoạn một dòng.
 - **Beta truyện đã dịch**: Thư viện › + › "Nhập bản dịch có sẵn để beta". Không cần bản gốc; chương vào trạng thái "Đang beta" và tên riêng được quét luôn vào Sổ tay.
 - **Sổ tay tên riêng**: mỗi bộ truyện một sổ, quét tên trong mọi chương, chia Nhân vật / Địa danh / Khác, ghi tên gốc, tên gọi khác, ghi chú; đếm số lần và mở tới đúng chỗ; báo tên gần giống có thể gõ nhầm. Tên trong sổ được tô màu ngay trong ô soạn thảo (nút **Tên riêng**). Bộ quét dựa vào chữ viết hoa nên có thể sót hoặc nhầm: bỏ bằng ✕, thêm bằng cách bôi đen rồi bấm "Tên riêng".
 

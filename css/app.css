@@ -113,7 +113,7 @@ textarea.inp{min-height:120px;resize:vertical;line-height:1.5}
 .page{display:block;width:100%;border:0;outline:none;resize:none;background:transparent;font-family:var(--serif);font-size:var(--fs);line-height:var(--lh);padding:4px 0 40vh;min-height:60vh;overflow:hidden}
 .page.goc{white-space:pre-wrap}
 .ed-title{width:100%;border:0;background:none;font:700 20px var(--serif);padding:6px 0;outline:none}
-.paras p{margin:0 0 .6em;font-family:var(--serif);font-size:var(--fs);line-height:var(--lh);display:flex;gap:8px}
+.paras p{margin:0 0 calc(1em * var(--lh));font-family:var(--serif);font-size:var(--fs);line-height:var(--lh);display:flex;gap:8px}
 .paras p small{flex:none;width:22px;text-align:right;color:var(--olx);font:600 11px var(--ui);padding-top:.5em}
 .paras p.hl{background:var(--wb);border-radius:6px}
 .goalbar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--onv);margin:4px 0}

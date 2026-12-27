@@ -1,7 +1,7 @@
 // LilyEditor — giai đoạn 1: thư viện, soạn thảo, tách chương, lưu.
 import * as S from './store.js';
 import { isMemoryOnly } from './db.js';
-import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage } from './splitter.js';
+import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage, spaced } from './splitter.js';
 import { overview, paragraphRange } from './checks.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
 import { GEMINI_DEFAULTS } from './gemini.js';
@@ -12,7 +12,7 @@ import { listNames, buildIndex, findNames, markNames } from './names.js';
 import { notebookView, chapterNamesSheet, scanInto, scanMessage } from './names-ui.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.4.2';
+export const APP_VERSION = '0.4.3';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
@@ -470,7 +470,7 @@ async function viewEditor(id, params) {
       if (!ta) return renderTab();
       if (c[taField] !== before) {
         const pos = ta.selectionStart, y = window.scrollY;
-        ta.value = c[taField] || '';
+        ta.value = shown();
         ta.setSelectionRange(pos, pos);
         autosize(); window.scrollTo(0, y);
         toast('Chương này vừa được cập nhật từ máy khác.');
@@ -521,12 +521,28 @@ async function viewEditor(id, params) {
     const s = ta.value.slice(ta.selectionStart, ta.selectionEnd);
     insert(a + s + b, s ? 0 : b.length);
   };
+  /** Chữ đưa vào ô soạn: mỗi đoạn cách nhau một dòng trống. Bản gốc thì để nguyên như lúc dán. */
+  const shown = () => (taField === 'goc' ? c.goc || '' : spaced(c[taField]));
+  /** Giữ cách đoạn khi gõ: Enter tạo đoạn mới kèm dòng trống, xoá ở đầu hay cuối đoạn thì nối hẳn hai đoạn. */
+  const keepSpacing = (type) => {
+    const pos = ta.selectionStart, v = ta.value;
+    const run = (cmd) => { replacing = true; document.execCommand(cmd); replacing = false; autosize(true); };
+    if (type === 'insertLineBreak' || type === 'insertParagraph') {
+      const before = v.slice(v.lastIndexOf('\n', pos - 2) + 1, pos - 1), after = v.slice(pos).split('\n', 1)[0];
+      if (before.trim() || after.trim()) insert('\n');
+    } else if (type === 'deleteContentBackward') {
+      if (pos > 1 && v[pos - 1] === '\n' && v[pos - 2] !== '\n' && (v[pos] !== '\n' || v[pos + 1] === '\n')) run('delete');
+    } else if (type === 'deleteContentForward') {
+      if (pos && v[pos] === '\n' && v[pos + 1] !== '\n' && v[pos - 1] !== '\n') run('forwardDelete');
+    }
+  };
   const lineStart = () => ta.selectionStart === 0 || ta.value[ta.selectionStart - 1] === '\n';
   const abbrevMap = () => new Map(settings.abbrev.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]));
 
   const onTextInput = (e) => {
     autosize(true);
     schedule();
+    if (!replacing && taField !== 'goc') keepSpacing(e.inputType);
     if (replacing || e.inputType !== 'insertText' || !e.data) return;
     const pos = ta.selectionStart, v = ta.value;
     if (settings.smartQuotes && e.data === '"') {
@@ -681,12 +697,12 @@ async function viewEditor(id, params) {
     if (!ta) return;
     if (k === 'undo') { ta.focus(); document.execCommand('undo'); return; }
     if (k === 'redo') { ta.focus(); document.execCommand('redo'); return; }
-    if (k === 'scene') return insert((lineStart() ? '' : '\n') + '* * *\n');
+    if (k === 'scene') return insert((lineStart() ? '' : '\n\n') + '* * *\n\n');
     if (k === 'b') return wrapSel('**', '**');
     if (k === 'i') return wrapSel('*', '*');
-    if (k === 'dash') return insert(lineStart() ? '— ' : '\n— ');
+    if (k === 'dash') return insert(lineStart() ? '— ' : '\n\n— ');
     if (k === 'quote') return wrapSel('“', '”');
-    if (k === 'note') return wrapSel((lineStart() ? '' : '\n') + '(Ghi chú dịch giả: ', ')');
+    if (k === 'note') return wrapSel((lineStart() ? '' : '\n\n') + '(Ghi chú dịch giả: ', ')');
     if (k === 'gocline') {
       if (gocStrip) { gocStrip.remove(); gocStrip = null; return; }
       gocStrip = h('<div class="alert" style="position:sticky;top:calc(var(--top) + 52px);z-index:14;box-shadow:0 1px 4px rgba(0,0,0,.15)"><span class="grow small"></span></div>');
@@ -798,8 +814,14 @@ async function viewEditor(id, params) {
         <div class="pagebox"><div class="page hlback" aria-hidden="true"></div><textarea class="page" spellcheck="true" lang="${tab === 'gocedit' ? 'zh' : 'vi'}" placeholder="${isDich ? (tab === 'gocedit' ? 'Dán bản gốc…' : 'Bắt đầu dịch…') : 'Bắt đầu viết…'}" aria-label="Nội dung chương"></textarea></div>
         <div class="edfoot"></div>`;
       ta = wrap.querySelector('textarea');
-      ta.value = c[field] || '';
+      ta.value = shown();
       ta.addEventListener('input', onTextInput);
+      ta.addEventListener('paste', (e) => {
+        const text = e.clipboardData?.getData('text/plain') || '';
+        if (field === 'goc' || !text.trim().includes('\n') || detectLanguage(text) === 'cjk') return;
+        e.preventDefault();
+        insert(spaced(text));
+      });
       if (tab === 'gocedit') {
         // Dán bản gốc vào chương chưa dịch: chuyển luôn sang Gemini.
         ta.addEventListener('paste', () => setTimeout(() => {
