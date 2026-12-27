@@ -105,6 +105,17 @@ export function displayTitle(h) {
   return h.title ? `Chương ${num}: ${h.title}` : `Chương ${num}`;
 }
 
+/**
+ * Vừa bấm Enter, con trỏ ở `pos`: dòng ngay trên có phải tiêu đề chương không?
+ * @returns {{heading: object, before: string, rest: string}|null} chữ trước tiêu đề và chữ từ con trỏ trở xuống
+ */
+export function headingAbove(text, pos) {
+  if (pos < 1 || text[pos - 1] !== '\n') return null;
+  const start = text.lastIndexOf('\n', pos - 2) + 1;
+  const heading = pos - 1 > start ? parseHeading(text.slice(start, pos - 1).normalize('NFC')) : null;
+  return heading && { heading, before: text.slice(0, start).trimEnd(), rest: text.slice(pos).replace(/^\n+/, '') };
+}
+
 /** Bỏ các dòng trống: mỗi dòng là một đoạn. */
 export const tidyLines = (text) => String(text || '').split(/\r?\n/).filter((l) => l.trim()).join('\n');
 
