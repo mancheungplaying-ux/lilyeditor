@@ -105,8 +105,8 @@ export function displayTitle(h) {
   return h.title ? `Chương ${num}: ${h.title}` : `Chương ${num}`;
 }
 
-/** Trình bày văn bản với đúng một dòng trống giữa hai đoạn. */
-export const spaced = (text) => String(text || '').split(/\r?\n/).filter((l) => l.trim()).join('\n\n');
+/** Bỏ các dòng trống: mỗi dòng là một đoạn. */
+export const tidyLines = (text) => String(text || '').split(/\r?\n/).filter((l) => l.trim()).join('\n');
 
 /** Tách đoạn: mỗi dòng không rỗng là một đoạn. */
 export function paragraphs(text) {

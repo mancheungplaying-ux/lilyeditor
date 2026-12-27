@@ -23,7 +23,7 @@ Mở http://localhost:8123. Trên điện thoại: đặt thư mục `app/` lên
 - **Dịch bằng Gemini**: dán bản gốc vào chương chưa dịch (hoặc bấm nút **Gemini**) → gửi nguyên chương trong một lần, gọi kỹ năng dịch truyện của bạn trên gemini.google.com qua tiện ích Chrome/Edge, dán bản dịch về. Có nút Dừng và cách làm tay (sao chép/dán) khi không có tiện ích. Cài đặt và **rủi ro cần biết**: xem [extension/README.md](extension/README.md).
 - **Đồng bộ máy tính và điện thoại** qua Supabase: đăng nhập cùng tài khoản, tự gộp khi hai máy cùng sửa. Xem [supabase/README.md](supabase/README.md).
 
-- **Cách đoạn**: ô soạn thảo luôn có một dòng trống giữa hai đoạn (khi mở, dán, bấm Enter). Tệp xuất .txt vẫn mỗi đoạn một dòng.
+- **Cách đoạn**: các đoạn cách nhau một khoảng chỉnh được (⋯ › Cỡ chữ và khoảng cách). Khoảng cách chỉ là cách hiện, chữ lưu và tệp xuất vẫn mỗi đoạn một dòng.
 - **Beta truyện đã dịch**: Thư viện › + › "Nhập bản dịch có sẵn để beta". Không cần bản gốc; chương vào trạng thái "Đang beta" và tên riêng được quét luôn vào Sổ tay.
 - **Sổ tay tên riêng**: mỗi bộ truyện một sổ, quét tên trong mọi chương, chia Nhân vật / Địa danh / Khác, ghi tên gốc, tên gọi khác, ghi chú; đếm số lần và mở tới đúng chỗ; báo tên gần giống có thể gõ nhầm. Tên trong sổ được tô màu ngay trong ô soạn thảo (nút **Tên riêng**). Bộ quét dựa vào chữ viết hoa nên có thể sót hoặc nhầm: bỏ bằng ✕, thêm bằng cách bôi đen rồi bấm "Tên riêng".
 
@@ -36,6 +36,7 @@ Các kiểm tra theo sổ tay (tên, xưng hô, thuật ngữ, con số), Kiểm
 - `js/app.js` — điều hướng và các màn hình; `js/ui.js` — bảng trượt, hộp thoại, biểu tượng
 - `js/store.js` — bộ truyện, chương, phiên bản, thùng rác, nhập/xuất, sao lưu; `js/db.js` — IndexedDB
 - `js/splitter.js` — tách chương; `js/checks.js` — kiểm tra Tổng quát
+- `js/editor.js` — ô soạn thảo (contenteditable, mỗi đoạn một khối, dùng như textarea)
 - `js/names.js` — quét, tìm và tô màu tên riêng, đọc ghi mục trong sổ; `js/names-ui.js` — trang Sổ tay và bảng tên trong chương
 - `js/gemini.js` — soạn lời nhắc, điều khiển tiện ích; `js/gemini-ui.js` — bảng dịch và cài đặt Gemini
 - `js/sync.js` — gửi, nhận; `js/sync-merge.js` — gộp khi trùng; `js/sync-config.js` — địa chỉ Supabase; `supabase/schema.sql` — bảng và quyền

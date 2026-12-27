@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { splitChapters, parseHeading, chineseToNumber, spaced, paragraphs } from '../js/splitter.js';
+import { splitChapters, parseHeading, chineseToNumber, tidyLines, paragraphs } from '../js/splitter.js';
 
 const SAMPLES = process.env.SAMPLES || '/mnt/project-files/LilyEditor/samples';
 
@@ -60,10 +60,9 @@ test('nhận diện ngôn ngữ', () => {
   assert.equal(detectLanguage('Chapter 1\nShe stood at the gate, holding her bag tightly. Nobody was there.'), 'other');
 });
 
-test('cách đoạn: đúng một dòng trống, không đổi số đoạn', () => {
+test('bỏ dòng trống, không đổi số đoạn', () => {
   const t = 'A\nB\r\n\n\n  \n* * *\n\nC\n';
-  assert.equal(spaced(t), 'A\n\nB\n\n* * *\n\nC');
-  assert.equal(spaced(spaced(t)), spaced(t));
-  assert.deepEqual(paragraphs(spaced(t)), paragraphs(t));
-  assert.equal(spaced(undefined), '');
+  assert.equal(tidyLines(t), 'A\nB\n* * *\nC');
+  assert.deepEqual(paragraphs(tidyLines(t)), paragraphs(t));
+  assert.equal(tidyLines(undefined), '');
 });

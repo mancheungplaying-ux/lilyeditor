@@ -110,10 +110,12 @@ textarea.inp{min-height:120px;resize:vertical;line-height:1.5}
 .savelbl{font-size:11px;color:var(--onv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
 .savebtn{min-height:32px;padding:4px 12px;border-radius:999px;font-weight:700;font-size:13px;border:1px solid var(--p);background:var(--p);color:var(--onp);flex:none}
 .savebtn.saved{background:none;color:var(--p)}
-.page{display:block;width:100%;border:0;outline:none;resize:none;background:transparent;font-family:var(--serif);font-size:var(--fs);line-height:var(--lh);padding:4px 0 40vh;min-height:60vh;overflow:hidden}
+.page{display:block;width:100%;border:0;outline:none;font-family:var(--serif);font-size:var(--fs);line-height:var(--lh);padding:4px 0 40vh;min-height:60vh;white-space:pre-wrap;overflow-wrap:break-word;caret-color:var(--p)}
+.page>div+div{margin-top:var(--gap,1em)}
+.page.empty::before{content:attr(data-ph);float:left;height:0;color:var(--olx);pointer-events:none}
 .page.goc{white-space:pre-wrap}
 .ed-title{width:100%;border:0;background:none;font:700 20px var(--serif);padding:6px 0;outline:none}
-.paras p{margin:0 0 calc(1em * var(--lh));font-family:var(--serif);font-size:var(--fs);line-height:var(--lh);display:flex;gap:8px}
+.paras p{margin:0 0 var(--gap,1em);font-family:var(--serif);font-size:var(--fs);line-height:var(--lh);display:flex;gap:8px}
 .paras p small{flex:none;width:22px;text-align:right;color:var(--olx);font:600 11px var(--ui);padding-top:.5em}
 .paras p.hl{background:var(--wb);border-radius:6px}
 .goalbar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--onv);margin:4px 0}
@@ -179,14 +181,12 @@ body.typing .batchpill,body.focus .batchpill{display:none}
 .g-hand summary{cursor:pointer;font-weight:600;min-height:32px}
 .g-peek{border-left:3px solid var(--ol);padding-left:8px}
 
-/* Tên riêng: lớp tô màu nằm sau ô chữ, phải cùng phông, cỡ chữ và lề với .page để khớp từng dòng */
+/* Tên riêng: trong ô soạn thảo dùng ::highlight, chỗ khác dùng <mark> */
 :root{--nm-nguoi:rgba(255,170,60,.42);--nm-noi:rgba(60,170,220,.34);--nm-khac:rgba(160,120,230,.30)}
 .th-dark{--nm-nguoi:rgba(240,150,60,.40);--nm-noi:rgba(70,160,210,.42);--nm-khac:rgba(150,115,225,.46)}
-.pagebox{position:relative}
-.pagebox .page{position:relative;white-space:pre-wrap;overflow-wrap:break-word}
-.pagebox .hlback{position:absolute;inset:0 0 auto;color:transparent;pointer-events:none;user-select:none}
-/* Một số Safari đời cũ tự thêm 3px hai bên trong ô chữ; app tự đo rồi bật lớp này khi cần */
-.pagebox .hlback.pad3{padding-left:3px;padding-right:3px}
+::highlight(nm-nguoi){background-color:var(--nm-nguoi)}
+::highlight(nm-noi){background-color:var(--nm-noi)}
+::highlight(nm-khac){background-color:var(--nm-khac)}
 mark{background:none;color:inherit;border-radius:3px}
 .nm-nguoi{background:var(--nm-nguoi)}
 .nm-noi{background:var(--nm-noi)}
