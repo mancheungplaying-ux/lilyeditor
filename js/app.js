@@ -1,24 +1,25 @@
 // LilyEditor — giai đoạn 1: thư viện, soạn thảo, tách chương, lưu.
 import * as S from './store.js';
 import { isMemoryOnly } from './db.js';
-import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage } from './splitter.js';
+import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage, tidyLines } from './splitter.js';
 import { overview, paragraphRange } from './checks.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
 import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
 import { newBatch, batchRunning, batchStoryId } from './batch-ui.js';
 import { needsTranslation } from './gemini-batch.js';
-import { listNames, buildIndex, findNames, markNames } from './names.js';
+import { KINDS, listNames, buildIndex, findNames, markNames } from './names.js';
 import { notebookView, chapterNamesSheet, scanInto, scanMessage } from './names-ui.js';
+import { makeEditor } from './editor.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.4.2';
+export const APP_VERSION = '0.4.3';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
   mode: 'dich', theme: 'light', fontSize: 18, lineHeight: 1.7, lastByMode: {},
-  smartQuotes: true, smartDash: true, nameMarks: true, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
+  smartQuotes: true, smartDash: true, nameMarks: true, paraGap: 1, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
   ...GEMINI_DEFAULTS,
 };
 let settings = { ...DEFAULTS };
@@ -32,6 +33,7 @@ function applyTheme() {
   r.classList.toggle('mode-viet', settings.mode === 'viet');
   r.style.setProperty('--fs', settings.fontSize + 'px');
   r.style.setProperty('--lh', settings.lineHeight);
+  r.style.setProperty('--gap', settings.paraGap + 'em');
   const bg = getComputedStyle(r).getPropertyValue('--s').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#FFF8F6');
 }
@@ -470,9 +472,9 @@ async function viewEditor(id, params) {
       if (!ta) return renderTab();
       if (c[taField] !== before) {
         const pos = ta.selectionStart, y = window.scrollY;
-        ta.value = c[taField] || '';
+        ta.value = shown();
         ta.setSelectionRange(pos, pos);
-        autosize(); window.scrollTo(0, y);
+        refresh(); window.scrollTo(0, y);
         toast('Chương này vừa được cập nhật từ máy khác.');
       }
       const ti = wrap.querySelector('.ed-title');
@@ -510,10 +512,8 @@ async function viewEditor(id, params) {
   let replacing = false;
   const insert = (text, sel) => {
     if (!ta) return;
-    ta.focus();
     replacing = true;
-    const ok = document.execCommand && document.execCommand('insertText', false, text);
-    if (!ok) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
+    ta.insertText(text);
     replacing = false;
     if (sel) ta.setSelectionRange(ta.selectionEnd - sel, ta.selectionEnd - sel);
   };
@@ -521,11 +521,13 @@ async function viewEditor(id, params) {
     const s = ta.value.slice(ta.selectionStart, ta.selectionEnd);
     insert(a + s + b, s ? 0 : b.length);
   };
+  /** Chữ đưa vào ô soạn: bỏ dòng trống, khoảng cách đoạn do giao diện lo. Bản gốc thì để nguyên như lúc dán. */
+  const shown = () => (taField === 'goc' ? c.goc || '' : tidyLines(c[taField]));
   const lineStart = () => ta.selectionStart === 0 || ta.value[ta.selectionStart - 1] === '\n';
   const abbrevMap = () => new Map(settings.abbrev.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]));
 
   const onTextInput = (e) => {
-    autosize(true);
+    refresh();
     schedule();
     if (replacing || e.inputType !== 'insertText' || !e.data) return;
     const pos = ta.selectionStart, v = ta.value;
@@ -551,18 +553,20 @@ async function viewEditor(id, params) {
       }
     }
   };
-  // ----- Tô màu tên riêng: ô chữ không tô màu được, nên một lớp giống hệt nằm ngay phía sau -----
+  // ----- Tô màu tên riêng: trình duyệt tô thẳng lên chữ, không đụng vào nội dung đang gõ -----
   let nameIndex, gocIndex;
   const loadNames = () => { const l = listNames(story); nameIndex = buildIndex(l); gocIndex = buildIndex(l, 'goc'); };
   loadNames();
-  let layerOk = false; // lớp sau có xuống dòng giống hệt ô chữ không
+  const clearMarks = () => { for (const k of Object.keys(KINDS)) globalThis.CSS?.highlights?.delete('nm-' + k); };
+  cleanup.push(clearMarks);
   const paintNames = () => {
-    const back = wrap.querySelector('.hlback');
-    // Ký tự rỗng ở cuối: để dòng trống cuối cùng cũng có chiều cao như trong ô chữ.
-    back.innerHTML = (settings.nameMarks ? markNames(ta.value, tab === 'gocedit' ? gocIndex : nameIndex) : esc(ta.value)) + '\u200b';
-    return back;
+    clearMarks();
+    if (!ta || !settings.nameMarks || !globalThis.CSS?.highlights) return;
+    const by = Object.fromEntries(Object.keys(KINDS).map((k) => [k, new Highlight()]));
+    for (const f of findNames(ta.value, tab === 'gocedit' ? gocIndex : nameIndex)) (by[f.entry.kind] || by.khac).add(ta.rangeOf(f.start, f.end));
+    for (const [k, v] of Object.entries(by)) CSS.highlights.set('nm-' + k, v);
   };
-  const namesChanged = () => { loadNames(); if (ta) autosize(); else renderTab(); };
+  const namesChanged = () => { loadNames(); if (ta) refresh(); else renderTab(); };
   const jumpToName = (name, from = ta.selectionEnd) => {
     const all = findNames(ta.value, nameIndex).filter((f) => f.entry.name === name);
     const f = all.find((x) => x.start >= from) || all[0];
@@ -573,42 +577,13 @@ async function viewEditor(id, params) {
     await flush();
     chapterNamesSheet({
       story, found: findNames(ta.value, nameIndex), selected: ta.value.slice(ta.selectionStart, ta.selectionEnd), marks: settings.nameMarks,
-      setMarks: (on) => { settings.nameMarks = on; saveSettings(); autosize(); },
+      setMarks: (on) => { settings.nameMarks = on; saveSettings(); refresh(); },
       jump: (entry) => jumpToName(entry.name),
       scan: async () => { const n = await scanInto(story, [c]); namesChanged(); toast(scanMessage(n)); },
       changed: namesChanged,
     });
   };
-  /** Đo lại từ đầu: khi mở chương, xoay máy, đổi phông, hoặc khi lớp sau không khớp. */
-  const measure = () => {
-    const box = ta.parentElement;
-    box.style.minHeight = box.offsetHeight + 'px'; // giữ chiều cao trang trong lúc ô chữ co lại để đo
-    ta.style.height = 'auto';
-    const height = ta.scrollHeight, back = paintNames();
-    ta.style.height = height + 'px';
-    box.style.minHeight = '';
-    // Cao thấp khác nhau là hai lớp đã lệch dòng: thử lề kia, vẫn lệch thì thà không tô còn hơn tô sai chỗ.
-    const fits = () => Math.abs(back.offsetHeight - height) < settings.fontSize;
-    back.classList.remove('pad3');
-    layerOk = fits();
-    if (!layerOk) { back.classList.add('pad3'); layerOk = fits(); }
-    if (!layerOk) { back.classList.remove('pad3'); back.innerHTML = ''; }
-  };
-  /**
-   * Cho ô chữ cao vừa đủ nội dung. Khi đang gõ thì lấy chiều cao từ lớp sau chứ không co ô chữ lại để đo:
-   * co ô đang gõ làm trình duyệt mất chỗ con trỏ và cuộn trang lên đầu.
-   */
-  const autosize = (typing = false) => {
-    if (!ta) return;
-    const y = window.scrollY;
-    if (typing && layerOk) {
-      const height = paintNames().offsetHeight;
-      if (Math.abs(parseFloat(ta.style.height) - height) > 1) ta.style.height = height + 'px';
-      if (ta.scrollHeight - height > settings.fontSize) measure();
-    } else measure();
-    if (window.scrollY !== y) window.scrollTo(0, y);
-    updateFoot();
-  };
+  const refresh = () => { if (ta) { paintNames(); updateFoot(); } };
   const updateFoot = () => {
     const f = wrap.querySelector('.edfoot'); if (!f || !ta) return;
     const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
@@ -617,25 +592,11 @@ async function viewEditor(id, params) {
     const g = wrap.querySelector('.goalbar');
     if (g && c.wordGoal) { g.querySelector('i').style.width = Math.min(100, (w / c.wordGoal) * 100) + '%'; g.querySelector('.gtxt').textContent = `${w.toLocaleString('vi-VN')}/${c.wordGoal.toLocaleString('vi-VN')} chữ`; }
   };
-  // Xoay máy hoặc phông chữ tải xong thì chữ xuống dòng khác đi: đo lại.
-  let lastWidth = window.innerWidth;
-  const onWidth = () => { if (window.innerWidth !== lastWidth) { lastWidth = window.innerWidth; autosize(); } };
-  const onFonts = () => autosize();
-  window.addEventListener('resize', onWidth); document.fonts?.addEventListener?.('loadingdone', onFonts);
-  cleanup.push(() => { window.removeEventListener('resize', onWidth); document.fonts?.removeEventListener?.('loadingdone', onFonts); });
-  const caretY = (pos) => {
-    const m = document.createElement('div');
-    const cs = getComputedStyle(ta);
-    m.style.cssText = `position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;width:${ta.clientWidth}px;font:${cs.font};line-height:${cs.lineHeight};padding:${cs.padding}`;
-    m.textContent = ta.value.slice(0, pos) || '.';
-    document.body.appendChild(m);
-    const y = m.scrollHeight; m.remove();
-    return ta.getBoundingClientRect().top + window.scrollY + y;
-  };
   const selectRange = (a, b) => {
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(a, b);
-    window.scrollTo({ top: Math.max(0, caretY(a) - window.innerHeight / 3), behavior: 'smooth' });
+    const y = ta.rangeOf(a, b).getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: Math.max(0, y - window.innerHeight / 3), behavior: 'smooth' });
   };
 
   // ----- Bản gốc tương ứng khi soạn bản dịch -----
@@ -762,6 +723,7 @@ async function viewEditor(id, params) {
   const renderTab = () => {
     if (pending) flush();
     ta = null; taField = null;
+    clearMarks();
     if (gocStrip) { gocStrip.remove(); gocStrip = null; }
     body.querySelectorAll('.ed-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab || (tab === 'gocedit' && b.dataset.t === 'goc')));
     if (isDich) {
@@ -795,10 +757,10 @@ async function viewEditor(id, params) {
       wrap.innerHTML = `${!isDich ? `<div class="goalbar"><span class="gtxt">${c.wordGoal ? '' : 'Chưa đặt mục tiêu số chữ'}</span><div class="progress"><i style="width:0"></i></div><button class="btn sm" data-a="goal">Mục tiêu</button></div>` : ''}
         ${tab === 'gocedit' ? '<div class="alert warn">Đang sửa bản gốc.<button class="btn sm" data-a="donegoc">Xong</button></div>' : ''}
         <input class="ed-title" placeholder="Tên chương" value="${esc(titleVal)}" aria-label="Tên chương">
-        <div class="pagebox"><div class="page hlback" aria-hidden="true"></div><textarea class="page" spellcheck="true" lang="${tab === 'gocedit' ? 'zh' : 'vi'}" placeholder="${isDich ? (tab === 'gocedit' ? 'Dán bản gốc…' : 'Bắt đầu dịch…') : 'Bắt đầu viết…'}" aria-label="Nội dung chương"></textarea></div>
+        <div class="page" role="textbox" aria-multiline="true" spellcheck="true" lang="${tab === 'gocedit' ? 'zh' : 'vi'}" data-ph="${isDich ? (tab === 'gocedit' ? 'Dán bản gốc…' : 'Bắt đầu dịch…') : 'Bắt đầu viết…'}" aria-label="Nội dung chương"></div>
         <div class="edfoot"></div>`;
-      ta = wrap.querySelector('textarea');
-      ta.value = c[field] || '';
+      ta = makeEditor(wrap.querySelector('.page'));
+      ta.value = shown();
       ta.addEventListener('input', onTextInput);
       if (tab === 'gocedit') {
         // Dán bản gốc vào chương chưa dịch: chuyển luôn sang Gemini.
@@ -820,13 +782,12 @@ async function viewEditor(id, params) {
             toast('Đã nhận là bản gốc, chuyển sang ô Bản gốc.');
             openGemini(true);
           });
-        });
+        }, true); // chạy trước khi ô soạn thảo chèn chữ dán vào
       }
       ta.addEventListener('focus', () => document.body.classList.add('typing'));
-      ta.addEventListener('blur', () => autosize()); // gõ xong mới đo kỹ lại hai lớp có khớp không
       ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta) document.body.classList.remove('typing'); }, 150));
       const onSel = () => { updateFoot(); updateStrip(); };
-      ta.addEventListener('keyup', onSel); ta.addEventListener('click', onSel); ta.addEventListener('select', onSel);
+      ta.addEventListener('select', onSel);
       wrap.querySelector('.ed-title').oninput = (e) => { c[tab === 'gocedit' ? 'titleGoc' : 'title'] = e.target.value; schedule(); updateLabel('Đang lưu nháp…'); };
       wrap.onclick = async (e) => {
         const a = e.target.closest('[data-a]')?.dataset.a;
@@ -836,7 +797,7 @@ async function viewEditor(id, params) {
         }
         if (a === 'donegoc') { tab = 'goc'; renderTab(); }
       };
-      requestAnimationFrame(() => autosize());
+      refresh();
     }
     renderTools();
   };
@@ -864,7 +825,7 @@ async function viewEditor(id, params) {
         { icon: 'history', label: 'Lịch sử phiên bản', value: 'history' },
         { icon: 'tag', label: `Trạng thái: ${c.status}`, value: 'status' },
         ...(isDich ? [{ icon: 'edit', label: 'Sửa bản gốc', value: 'gocedit' }] : [{ icon: 'focus', label: 'Chế độ tập trung', value: 'focus' }]),
-        { icon: 'theme', label: 'Cỡ chữ và giãn dòng', value: 'font' },
+        { icon: 'theme', label: 'Cỡ chữ và khoảng cách', value: 'font' },
         { icon: 'send', label: 'Xuất chương (.txt)', value: 'export' },
         { icon: 'trash', label: 'Xoá chương', value: 'del', danger: true },
       ];
@@ -904,10 +865,12 @@ async function viewEditor(id, params) {
 }
 
 function fontSheet() {
-  const s = sheet(`<h3>Cỡ chữ và giãn dòng</h3>
+  const s = sheet(`<h3>Cỡ chữ và khoảng cách</h3>
     <div class="field"><label>Cỡ chữ: <b class="fsv">${settings.fontSize}</b> px</label><input type="range" min="14" max="28" value="${settings.fontSize}" name="fs"></div>
-    <div class="field"><label>Giãn dòng: <b class="lhv">${settings.lineHeight}</b></label><input type="range" min="1.3" max="2.2" step="0.1" value="${settings.lineHeight}" name="lh"></div>`);
+    <div class="field"><label>Giãn dòng: <b class="lhv">${settings.lineHeight}</b></label><input type="range" min="1.3" max="2.2" step="0.1" value="${settings.lineHeight}" name="lh"></div>
+    <div class="field"><label>Khoảng cách đoạn: <b class="pgv">${settings.paraGap}</b></label><input type="range" min="0" max="2" step="0.1" value="${settings.paraGap}" name="pg"></div>`);
   s.el.querySelector('[name=fs]').oninput = (e) => { settings.fontSize = +e.target.value; s.el.querySelector('.fsv').textContent = settings.fontSize; saveSettings(); applyTheme(); };
+  s.el.querySelector('[name=pg]').oninput = (e) => { settings.paraGap = +e.target.value; s.el.querySelector('.pgv').textContent = settings.paraGap; saveSettings(); applyTheme(); };
   s.el.querySelector('[name=lh]').oninput = (e) => { settings.lineHeight = +e.target.value; s.el.querySelector('.lhv').textContent = settings.lineHeight; saveSettings(); applyTheme(); };
 }
 
@@ -1144,7 +1107,7 @@ async function viewIO() {
 
     <div class="section">Cài đặt</div>
     <div class="field"><label>Giao diện</label><div class="seg" data-g="theme"><button data-v="light">Sáng</button><button data-v="soft">Dịu mắt</button><button data-v="dark">Tối</button></div></div>
-    <div class="row"><button class="btn" data-a="font">Cỡ chữ và giãn dòng</button></div>
+    <div class="row"><button class="btn" data-a="font">Cỡ chữ và khoảng cách</button></div>
     <div class="field" style="margin-top:10px"><label>Gõ tắt (mỗi dòng: viết tắt = cụm đầy đủ). Gõ viết tắt rồi dấu cách để thay.</label><textarea class="inp" name="abbrev" rows="4">${esc(settings.abbrev)}</textarea></div>
     <label class="row small"><input type="checkbox" name="smartQuotes" ${settings.smartQuotes ? 'checked' : ''}> Tự đổi " thành “ ”</label>
     <label class="row small"><input type="checkbox" name="smartDash" ${settings.smartDash ? 'checked' : ''}> Đầu dòng gõ "- " thành gạch thoại "— "</label>
