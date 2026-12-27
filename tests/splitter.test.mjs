@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { splitChapters, parseHeading, chineseToNumber, tidyLines, paragraphs } from '../js/splitter.js';
+import { splitChapters, parseHeading, headingAbove, chineseToNumber, tidyLines, paragraphs } from '../js/splitter.js';
 
 const SAMPLES = process.env.SAMPLES || '/mnt/project-files/LilyEditor/samples';
 
@@ -65,4 +65,18 @@ test('bỏ dòng trống, không đổi số đoạn', () => {
   assert.equal(tidyLines(t), 'A\nB\n* * *\nC');
   assert.deepEqual(paragraphs(tidyLines(t)), paragraphs(t));
   assert.equal(tidyLines(undefined), '');
+});
+
+test('gõ tiêu đề rồi Enter: nhận dòng ngay trên con trỏ', () => {
+  const t = 'Đoạn cuối.\nchương 12: Trở về\nĐoạn mới.';
+  const pos = t.indexOf('Đoạn mới');
+  const r = headingAbove(t, pos);
+  assert.equal(r.heading.number, 12);
+  assert.equal(r.before, 'Đoạn cuối.');
+  assert.equal(r.rest, 'Đoạn mới.');
+  assert.equal(headingAbove('Chương 3\n', 9).before, '');
+  assert.equal(headingAbove(t, pos + 3), null, 'con trỏ ở giữa dòng');
+  assert.equal(headingAbove('\nChương 3', 1), null, 'Enter ở trước tiêu đề');
+  assert.equal(headingAbove('Chương trình hôm nay\n', 21), null);
+  assert.equal(headingAbove('Anh đọc chương 5\n', 17), null);
 });

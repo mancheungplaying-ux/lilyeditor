@@ -1,6 +1,6 @@
 // Nghiệp vụ: bộ truyện, chương, phiên bản, thùng rác, sao lưu.
 import * as db from './db.js';
-import { countWords, paragraphs, checkSequence } from './splitter.js';
+import { countWords, paragraphs, checkSequence, displayTitle } from './splitter.js';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const now = () => Date.now();
@@ -134,6 +134,55 @@ export async function moveChapter(c, dir) {
   c.order = mine.order;
   mine.updatedAt = other.updatedAt = now();
   await db.putMany('chapters', [mine, other]);
+}
+
+/**
+ * Tách chương đang soạn: `before` ở lại, `rest` sang chương mới đứng ngay sau.
+ * Nếu đã có chương cùng số mà phần này còn trống (ví dụ mới nhập bản gốc) thì điền vào chương đó.
+ * @param side 'dich' | 'content'
+ * @returns {{chapter: object, undo: object}} undo: dữ liệu cho undoSplit
+ */
+export async function splitChapter(story, c, side, { heading, before, rest }) {
+  await commitChapter(c); // giữ bản chưa tách trong Lịch sử phiên bản
+  const list = await listChapters(story.id);
+  const title = displayTitle(heading), t = now();
+  const match = heading.number != null && list.find((x) => x.id !== c.id && x.number === heading.number && !x[side].trim());
+  const undo = { from: c.id, side, heading: heading.raw, old: match ? { title: match.title, status: match.status } : null };
+  const changed = [];
+  let chapter = match;
+  if (match) {
+    if (heading.title || !match.title) match.title = title;
+    if (match.status === CHAPTER_STATUS[story.type][0]) match.status = CHAPTER_STATUS[story.type][1];
+  } else {
+    const after = list.slice(list.findIndex((x) => x.id === c.id) + 1);
+    let order = c.order + 1;
+    if (after.length && after[0].order <= order) order = (c.order + after[0].order) / 2;
+    if (after.length && !(order - c.order > 1e-6 && after[0].order - order > 1e-6)) {
+      order = c.order + 1; // hết chỗ chen giữa: đẩy các chương sau xuống
+      const by = order + 1 - after[0].order;
+      for (const x of after) { x.order += by; x.updatedAt = t; changed.push(x); }
+    }
+    chapter = newChapterObj(story, { order, title, status: CHAPTER_STATUS[story.type][1] });
+    chapter.number = heading.number;
+  }
+  Object.assign(chapter, { [side]: rest, dirty: true, updatedAt: t });
+  Object.assign(c, { [side]: before, dirty: true, updatedAt: t });
+  await db.putMany('chapters', [c, chapter, ...changed]);
+  await touchStory(story.id);
+  return { chapter, undo: { ...undo, id: chapter.id } };
+}
+
+/** Hoàn tác splitChapter: nối chữ hiện có của hai chương lại, kể cả chữ vừa gõ thêm. */
+export async function undoSplit({ from, id, side, heading, old }) {
+  const a = await getChapter(from), b = await getChapter(id);
+  if (!a || !b || a.trashedAt || b.trashedAt) return false;
+  const t = now();
+  Object.assign(a, { [side]: [a[side], heading, b[side]].filter(Boolean).join('\n'), dirty: true, updatedAt: t });
+  if (old) Object.assign(b, old, { [side]: '', updatedAt: t });
+  else Object.assign(b, { trashedAt: t, updatedAt: t });
+  await db.putMany('chapters', [a, b]);
+  await touchStory(a.storyId);
+  return true;
 }
 
 async function touchStory(id) {

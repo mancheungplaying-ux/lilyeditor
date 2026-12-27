@@ -1,7 +1,7 @@
 // LilyEditor — giai đoạn 1: thư viện, soạn thảo, tách chương, lưu.
 import * as S from './store.js';
 import { isMemoryOnly } from './db.js';
-import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage, tidyLines } from './splitter.js';
+import { splitChapters, checkSequence, countWords, paragraphs, detectLanguage, tidyLines, headingAbove, displayTitle } from './splitter.js';
 import { overview, paragraphRange } from './checks.js';
 import { h, esc, icon, LOGO, sheet, ask, prompt, menu, toast, fmtTime, fmtDate, download, pickFile, slug } from './ui.js';
 import { GEMINI_DEFAULTS } from './gemini.js';
@@ -13,13 +13,13 @@ import { notebookView, chapterNamesSheet, scanInto, scanMessage } from './names-
 import { makeEditor } from './editor.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.4.3';
+export const APP_VERSION = '0.5.0';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
 const DEFAULTS = {
   mode: 'dich', theme: 'light', fontSize: 18, lineHeight: 1.7, lastByMode: {},
-  smartQuotes: true, smartDash: true, nameMarks: true, paraGap: 1, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
+  smartQuotes: true, smartDash: true, autoSplit: true, nameMarks: true, paraGap: 1, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
   ...GEMINI_DEFAULTS,
 };
 let settings = { ...DEFAULTS };
@@ -51,6 +51,8 @@ let leaveGuard = null;
 let cleanup = [];
 let cleanupLater = []; // đăng ký trong lúc dựng trang, trước khi gọi shell()
 let skipGuard = false;
+let flushOpen = null; // ghi nháp của chương đang mở
+let handoff = null; // vừa tách chương: chương mới nhận con trỏ và chữ gõ trong lúc chuyển
 let currentHash = location.hash;
 
 export function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
@@ -457,6 +459,7 @@ async function viewEditor(id, params) {
     if (!isDich) { const w = countWords(c.content); await S.addTodayWords(w - lastWords); lastWords = w; }
     updateLabel();
   });
+  flushOpen = flush;
   const schedule = () => { pending = true; lbl.textContent = 'Đang lưu nháp…'; clearTimeout(timer); timer = setTimeout(flush, 700); };
   const commit = async () => { await flush(); await guard(() => S.commitChapter(c)); updateLabel(); toast('Đã lưu một phiên bản chính thức.'); };
 
@@ -495,7 +498,7 @@ async function viewEditor(id, params) {
   window.addEventListener('pagehide', flush);
   const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); commit(); } };
   document.addEventListener('keydown', onKey);
-  cleanup.push(() => { flush(); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', flush); document.removeEventListener('keydown', onKey); });
+  cleanup.push(() => { flush(); flushOpen = null; document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', flush); document.removeEventListener('keydown', onKey); });
 
   // Ẩn thanh trên khi cuộn xuống
   let lastY = 0;
@@ -526,9 +529,43 @@ async function viewEditor(id, params) {
   const lineStart = () => ta.selectionStart === 0 || ta.value[ta.selectionStart - 1] === '\n';
   const abbrevMap = () => new Map(settings.abbrev.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]));
 
+  // ----- Gõ dòng "Chương 12" rồi Enter: tự tách chương -----
+  const splitHere = async (cut) => {
+    // Ô tạm giữ con trỏ (và bàn phím điện thoại), nhận chữ gõ tiếp cho tới khi chương mới mở xong.
+    const bridge = h('<textarea class="bridge" aria-hidden="true" tabindex="-1"></textarea>');
+    document.body.appendChild(bridge); bridge.focus({ preventScroll: true });
+    try {
+      await flush();
+      const { chapter, undo } = await guard(() => S.splitChapter(story, c, taField, cut));
+      handoff = { id: chapter.id, bridge, undo, focusMode: document.body.classList.contains('focus') };
+      leaveGuard = null; // bản nháp đã ghi, không cần hỏi "chưa bấm Lưu"
+      go('#/ch/' + chapter.id + (isDich ? '?tab=dich' : ''));
+    } catch (err) {
+      console.error(err);
+      bridge.remove(); ta?.focus({ preventScroll: true });
+      toast('Chưa tách được chương. Chữ của bạn vẫn còn nguyên.');
+    }
+  };
+  /** Tiêu đề ở ngay đầu một chương chưa đặt tên: lấy làm tên chương thay vì tạo thêm chương. */
+  const adoptHeading = ({ heading }, pos) => {
+    if (c.title.trim() && !/^chương\s+[\d.,]+$/iu.test(c.title.trim())) return;
+    const old = { title: c.title, number: c.number };
+    const setHead = (p) => { Object.assign(c, p); wrap.querySelector('.ed-title').value = c.title; schedule(); updateLabel('Đang lưu nháp…'); };
+    ta.setSelectionRange(0, pos); insert('');
+    setHead({ title: displayTitle(heading), number: heading.number ?? c.number });
+    toast(`Đã đặt tên chương: ${c.title}`, { label: 'Hoàn tác', run: () => {
+      if (!ta?.isConnected || tab === 'gocedit') return;
+      ta.setSelectionRange(0, 0); insert(heading.raw + '\n'); setHead(old);
+    } });
+  };
+
   const onTextInput = (e) => {
     refresh();
     schedule();
+    if (!replacing && settings.autoSplit && tab !== 'gocedit' && (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak')) {
+      const pos = ta.selectionStart, cut = headingAbove(ta.value, pos);
+      if (cut) return cut.before ? splitHere(cut) : adoptHeading(cut, pos);
+    }
     if (replacing || e.inputType !== 'insertText' || !e.data) return;
     const pos = ta.selectionStart, v = ta.value;
     if (settings.smartQuotes && e.data === '"') {
@@ -806,6 +843,18 @@ async function viewEditor(id, params) {
     tab = t; renderTab(); window.scrollTo(0, 0);
   });
   renderTab();
+  if (handoff?.id === c.id && ta) {
+    const { bridge, undo, focusMode } = handoff;
+    if (focusMode) enterFocus();
+    ta.setSelectionRange(0, 0); ta.focus({ preventScroll: true });
+    if (bridge.value) insert(bridge.value);
+    toast(`Đã tách thành chương mới: ${c.title}`, { label: 'Hoàn tác', run: async () => {
+      await flushOpen?.();
+      if (!await S.undoSplit(undo)) return toast('Không hoàn tác được, một trong hai chương đã bị xoá.');
+      leaveGuard = null; go('#/ch/' + undo.from + (isDich ? '?tab=dich' : ''));
+    } });
+  }
+  handoff?.bridge.remove(); handoff = null;
   const find = params.get('find');
   if (find && ta) requestAnimationFrame(() => ta && jumpToName(find, 0));
 
@@ -1111,6 +1160,7 @@ async function viewIO() {
     <div class="field" style="margin-top:10px"><label>Gõ tắt (mỗi dòng: viết tắt = cụm đầy đủ). Gõ viết tắt rồi dấu cách để thay.</label><textarea class="inp" name="abbrev" rows="4">${esc(settings.abbrev)}</textarea></div>
     <label class="row small"><input type="checkbox" name="smartQuotes" ${settings.smartQuotes ? 'checked' : ''}> Tự đổi " thành “ ”</label>
     <label class="row small"><input type="checkbox" name="smartDash" ${settings.smartDash ? 'checked' : ''}> Đầu dòng gõ "- " thành gạch thoại "— "</label>
+    <label class="row small"><input type="checkbox" name="autoSplit" ${settings.autoSplit ? 'checked' : ''}> Gõ dòng "Chương 12" rồi Enter thì tự tách chương</label>
     <p class="small muted">LilyEditor ${APP_VERSION} · giai đoạn 1</p>
   </div>`);
   body.querySelector(`[data-g=theme] [data-v="${settings.theme}"]`)?.classList.add('on');
