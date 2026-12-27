@@ -12,7 +12,7 @@ import { listNames, buildIndex, findNames, markNames } from './names.js';
 import { notebookView, chapterNamesSheet, scanInto, scanMessage } from './names-ui.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.4.2';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
@@ -525,7 +525,7 @@ async function viewEditor(id, params) {
   const abbrevMap = () => new Map(settings.abbrev.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]));
 
   const onTextInput = (e) => {
-    autosize();
+    autosize(true);
     schedule();
     if (replacing || e.inputType !== 'insertText' || !e.data) return;
     const pos = ta.selectionStart, v = ta.value;
@@ -555,17 +555,14 @@ async function viewEditor(id, params) {
   let nameIndex, gocIndex;
   const loadNames = () => { const l = listNames(story); nameIndex = buildIndex(l); gocIndex = buildIndex(l, 'goc'); };
   loadNames();
+  let layerOk = false; // lớp sau có xuống dòng giống hệt ô chữ không
   const paintNames = () => {
-    const back = wrap.querySelector('.hlback'); if (!back) return;
-    if (!settings.nameMarks) { back.innerHTML = ''; return; }
+    const back = wrap.querySelector('.hlback');
     // Ký tự rỗng ở cuối: để dòng trống cuối cùng cũng có chiều cao như trong ô chữ.
-    back.innerHTML = markNames(ta.value, tab === 'gocedit' ? gocIndex : nameIndex) + '\u200b';
-    // Hai lớp phải xuống dòng giống hệt nhau. Cao thấp khác nhau là đã lệch: thử lề kia, vẫn lệch thì thà không tô còn hơn tô sai chỗ.
-    const fits = () => Math.abs(back.offsetHeight - ta.scrollHeight) < settings.fontSize;
-    back.classList.remove('pad3');
-    if (!fits()) { back.classList.add('pad3'); if (!fits()) { back.classList.remove('pad3'); back.innerHTML = ''; } }
+    back.innerHTML = (settings.nameMarks ? markNames(ta.value, tab === 'gocedit' ? gocIndex : nameIndex) : esc(ta.value)) + '\u200b';
+    return back;
   };
-  const namesChanged = () => { loadNames(); if (ta) paintNames(); else renderTab(); };
+  const namesChanged = () => { loadNames(); if (ta) autosize(); else renderTab(); };
   const jumpToName = (name, from = ta.selectionEnd) => {
     const all = findNames(ta.value, nameIndex).filter((f) => f.entry.name === name);
     const f = all.find((x) => x.start >= from) || all[0];
@@ -576,13 +573,42 @@ async function viewEditor(id, params) {
     await flush();
     chapterNamesSheet({
       story, found: findNames(ta.value, nameIndex), selected: ta.value.slice(ta.selectionStart, ta.selectionEnd), marks: settings.nameMarks,
-      setMarks: (on) => { settings.nameMarks = on; saveSettings(); paintNames(); },
+      setMarks: (on) => { settings.nameMarks = on; saveSettings(); autosize(); },
       jump: (entry) => jumpToName(entry.name),
       scan: async () => { const n = await scanInto(story, [c]); namesChanged(); toast(scanMessage(n)); },
       changed: namesChanged,
     });
   };
-  const autosize = () => { if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; paintNames(); updateFoot(); };
+  /** Đo lại từ đầu: khi mở chương, xoay máy, đổi phông, hoặc khi lớp sau không khớp. */
+  const measure = () => {
+    const box = ta.parentElement;
+    box.style.minHeight = box.offsetHeight + 'px'; // giữ chiều cao trang trong lúc ô chữ co lại để đo
+    ta.style.height = 'auto';
+    const height = ta.scrollHeight, back = paintNames();
+    ta.style.height = height + 'px';
+    box.style.minHeight = '';
+    // Cao thấp khác nhau là hai lớp đã lệch dòng: thử lề kia, vẫn lệch thì thà không tô còn hơn tô sai chỗ.
+    const fits = () => Math.abs(back.offsetHeight - height) < settings.fontSize;
+    back.classList.remove('pad3');
+    layerOk = fits();
+    if (!layerOk) { back.classList.add('pad3'); layerOk = fits(); }
+    if (!layerOk) { back.classList.remove('pad3'); back.innerHTML = ''; }
+  };
+  /**
+   * Cho ô chữ cao vừa đủ nội dung. Khi đang gõ thì lấy chiều cao từ lớp sau chứ không co ô chữ lại để đo:
+   * co ô đang gõ làm trình duyệt mất chỗ con trỏ và cuộn trang lên đầu.
+   */
+  const autosize = (typing = false) => {
+    if (!ta) return;
+    const y = window.scrollY;
+    if (typing && layerOk) {
+      const height = paintNames().offsetHeight;
+      if (Math.abs(parseFloat(ta.style.height) - height) > 1) ta.style.height = height + 'px';
+      if (ta.scrollHeight - height > settings.fontSize) measure();
+    } else measure();
+    if (window.scrollY !== y) window.scrollTo(0, y);
+    updateFoot();
+  };
   const updateFoot = () => {
     const f = wrap.querySelector('.edfoot'); if (!f || !ta) return;
     const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
@@ -797,6 +823,7 @@ async function viewEditor(id, params) {
         });
       }
       ta.addEventListener('focus', () => document.body.classList.add('typing'));
+      ta.addEventListener('blur', () => autosize()); // gõ xong mới đo kỹ lại hai lớp có khớp không
       ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta) document.body.classList.remove('typing'); }, 150));
       const onSel = () => { updateFoot(); updateStrip(); };
       ta.addEventListener('keyup', onSel); ta.addEventListener('click', onSel); ta.addEventListener('select', onSel);
@@ -809,7 +836,7 @@ async function viewEditor(id, params) {
         }
         if (a === 'donegoc') { tab = 'goc'; renderTab(); }
       };
-      requestAnimationFrame(autosize);
+      requestAnimationFrame(() => autosize());
     }
     renderTools();
   };
