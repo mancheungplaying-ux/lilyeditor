@@ -184,7 +184,9 @@ body.typing .batchpill,body.focus .batchpill{display:none}
 .th-dark{--nm-nguoi:rgba(240,150,60,.40);--nm-noi:rgba(70,160,210,.42);--nm-khac:rgba(150,115,225,.46)}
 .pagebox{position:relative}
 .pagebox .page{position:relative;white-space:pre-wrap;overflow-wrap:break-word}
-.pagebox .hlback{position:absolute;inset:0;color:transparent;pointer-events:none;user-select:none}
+.pagebox .hlback{position:absolute;inset:0 0 auto;color:transparent;pointer-events:none;user-select:none}
+/* Một số Safari đời cũ tự thêm 3px hai bên trong ô chữ; app tự đo rồi bật lớp này khi cần */
+.pagebox .hlback.pad3{padding-left:3px;padding-right:3px}
 mark{background:none;color:inherit;border-radius:3px}
 .nm-nguoi{background:var(--nm-nguoi)}
 .nm-noi{background:var(--nm-noi)}
@@ -192,5 +194,3 @@ mark{background:none;color:inherit;border-radius:3px}
 .nmtag{font-size:11px;font-weight:600;padding:2px 6px;white-space:nowrap;flex:none}
 .nbhidden{margin-top:14px;border-top:1px solid var(--ol);padding-top:10px}
 .nbhidden summary{cursor:pointer;min-height:32px;font-weight:600}
-/* Safari trên iPhone tự thêm 3px hai bên trong ô chữ */
-@supports (-webkit-touch-callout:none){.pagebox .hlback{padding-left:3px;padding-right:3px}}
