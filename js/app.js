@@ -8,12 +8,16 @@ import { GEMINI_DEFAULTS } from './gemini.js';
 import { translateSheet, geminiSettingsSheet } from './gemini-ui.js';
 import { newBatch, batchRunning, batchStoryId } from './batch-ui.js';
 import { needsTranslation } from './gemini-batch.js';
+import { GL_PRESETS } from './gl-presets.js';
+import { CLOUD_DEFAULTS } from './cloud-queue.js';
+import { cloudQueueSheet, cloudSettingsSheet } from './cloud-ui.js';
+import { buildDocxBytes, buildEpubBytes } from './export-books.js';
 import { KINDS, listNames, buildIndex, findNames, markNames } from './names.js';
 import { notebookView, chapterNamesSheet, scanInto, scanMessage } from './names-ui.js';
 import { makeEditor } from './editor.js';
 import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 document.documentElement.dataset.version = APP_VERSION;
 
 // ---------- Cài đặt ----------
@@ -21,6 +25,7 @@ const DEFAULTS = {
   mode: 'dich', theme: 'light', fontSize: 18, lineHeight: 1.7, lastByMode: {},
   smartQuotes: true, smartDash: true, autoSplit: true, nameMarks: true, paraGap: 1, abbrev: 'lt = Lâm Tuyết\ngn = Giang Nguyệt',
   ...GEMINI_DEFAULTS,
+  ...CLOUD_DEFAULTS,
 };
 let settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('lily.settings') || '{}')); } catch { /* không có localStorage */ }
@@ -226,11 +231,14 @@ async function viewLibrary() {
 
 function storyForm(s, type, full = true) {
   const st = S.STORY_STATUS[type].map((x) => `<option ${s.status === x ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const glOpts = GL_PRESETS.map((p) => `<option value="${esc(p.id)}" ${(s.glStyle || 'gl_hien_dai') === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   const f = (k, label, ph = '') => `<div class="field"><label>${label}</label><input class="inp" name="${k}" value="${esc(s[k] || '')}" placeholder="${esc(ph)}"></div>`;
   return `${f('title', 'Tên truyện', type === 'dich' ? 'Tên dịch' : '')}
     ${type === 'dich' ? f('titleGoc', 'Tên gốc') + f('originalAuthor', 'Tác giả gốc') + (full ? f('translator', 'Người dịch', 'LilyTeam') : '') + f('source', 'Link nguồn', 'https://') : f('author', 'Tác giả')}
+    ${type === 'dich' ? `<div class="field"><label>Bối cảnh Bách hợp (Trung → Việt)</label><select class="inp" name="glStyle">${glOpts}</select></div>` : ''}
     ${full ? f('genres', 'Thể loại', 'Bách Hợp, Học đường…') : ''}
     <div class="field"><label>Trạng thái</label><select class="inp" name="status">${st}</select></div>
+    ${full && type === 'dich' ? `<div class="field"><label>Ghi chú bộ truyện (Story Notes — tự gửi kèm khi dịch nền)</label><textarea class="inp" name="storyNotes" rows="4" placeholder="1. Ngôi kể & giọng văn&#10;2. Nhân vật & xưng hô từng cặp&#10;3. Diễn biến gần nhất...">${esc(s.storyNotes || '')}</textarea></div>` : ''}
     ${full ? `<div class="field"><label>Tóm tắt</label><textarea class="inp" name="summary" rows="3">${esc(s.summary || '')}</textarea></div>` : ''}`;
 }
 const readForm = (el) => Object.fromEntries([...el.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim()]));
@@ -297,7 +305,8 @@ async function viewStory(id, tab) {
     }
     const todo = isDich ? chapters.filter(needsTranslation) : [];
     if (batchRunning() && batchStoryId() === id) html += '<button class="btn block" data-a="batch">Đang dịch hàng loạt · Xem</button>';
-    else if (todo.length) html += `<button class="btn block" data-a="batch">Dịch tiếp ${todo.length} chương chưa dịch</button>`;
+    else if (todo.length) html += `<div class="row" style="margin-bottom:8px"><button class="btn grow" data-a="batch">Dịch ${todo.length} chương (Tiện ích)</button><button class="btn pri grow" data-a="cloud">Dịch nền Cloud / Antigravity</button></div>`;
+    else if (isDich && story.cloudNovelId) html += '<button class="btn block" data-a="cloud" style="margin-bottom:8px">Đồng bộ kết quả dịch nền Cloud</button>';
     html += '<div class="list">' + chapters.map((c) => {
       let meta, warn = false;
       if (isDich) {
@@ -316,6 +325,16 @@ async function viewStory(id, tab) {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'new') return newChapter(story);
       if (a === 'batch') return batchSheet(story, todo);
+      if (a === 'cloud') return cloudQueueSheet({
+        story, chapters: todo, allChapters: chapters, settings, saveSettings,
+        updateStory: S.updateStory, saveResult: saveBatchResult,
+        changed: async () => {
+          if (location.hash !== '#/story/' + story.id) return;
+          const y = window.scrollY;
+          await viewStory(story.id, 'chapters');
+          window.scrollTo(0, y);
+        },
+      });
       if (a === 'import') return go(`#/import?story=${id}&side=${isDich ? 'goc' : 'content'}`);
       const more = e.target.closest('[data-more]');
       if (more) return chapterMenu(story, chapters.find((c) => c.id === more.dataset.more), () => viewStory(id, 'chapters'));
@@ -1073,16 +1092,25 @@ async function viewNotebook(id) {
 // ---------- Đăng và xuất ----------
 function exportSheet(story) {
   const s = sheet(`<h3>Xuất “${esc(story.title)}”</h3>
-    <div class="field"><label>Định dạng</label><div class="seg"><button class="on" data-f="txt">.txt</button><button data-f="md">.md</button></div></div>
-    <p class="small muted">${story.type === 'dich' ? 'Chỉ xuất bản dịch. Bản gốc ở lại trong ứng dụng.' : 'Xuất toàn bộ chương theo thứ tự.'} Định dạng .docx sẽ có ở giai đoạn sau.</p>
+    <div class="field"><label>Định dạng</label><div class="seg"><button class="on" data-f="txt">.txt</button><button data-f="md">.md</button><button data-f="docx">.docx</button><button data-f="epub">.epub</button></div></div>
+    <p class="small muted">${story.type === 'dich' ? 'Chỉ xuất bản dịch. Bản gốc ở lại trong ứng dụng.' : 'Xuất toàn bộ chương theo thứ tự.'} Hỗ trợ xuất ngoại tuyến .txt, .md, .docx (Word) và .epub (Sách điện tử).</p>
     <button class="btn pri block" data-a="go">Xuất tệp</button>`);
   let fmt = 'txt';
   s.el.onclick = async (e) => {
     const f = e.target.closest('[data-f]')?.dataset.f;
     if (f) { fmt = f; s.el.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); }
     if (e.target.closest('[data-a=go]')) {
-      const t = await S.exportStoryText(story, fmt);
-      download(`${slug(story.title)}.${fmt}`, t, fmt === 'md' ? 'text/markdown' : 'text/plain');
+      if (fmt === 'docx' || fmt === 'epub') {
+        const chs = await S.listChapters(story.id);
+        const bytes = fmt === 'docx' ? buildDocxBytes(story, chs) : buildEpubBytes(story, chs);
+        const mime = fmt === 'docx'
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : 'application/epub+zip';
+        download(`${slug(story.title)}.${fmt}`, bytes, mime);
+      } else {
+        const t = await S.exportStoryText(story, fmt);
+        download(`${slug(story.title)}.${fmt}`, t, fmt === 'md' ? 'text/markdown' : 'text/plain');
+      }
       s.close();
     }
   };
@@ -1150,9 +1178,9 @@ async function viewIO() {
     <div class="section">Thùng rác (giữ 30 ngày)</div>
     ${trash.stories.length + trash.chapters.length ? `<div class="list">${trash.stories.map((s) => `<div class="item"><div class="grow"><div class="t">${esc(s.title)}</div><div class="m">Bộ truyện · xoá ${fmtDate(s.trashedAt)}</div></div><button class="btn sm" data-rs="${s.id}">Khôi phục</button><button class="ib" data-ps="${s.id}" aria-label="Xoá hẳn">${icon('trash')}</button></div>`).join('')}${trash.chapters.map((c) => `<div class="item"><div class="grow"><div class="t">${esc(c.title)}</div><div class="m">${esc(storyName.get(c.storyId) || '')} · xoá ${fmtDate(c.trashedAt)}</div></div><button class="btn sm" data-rc="${c.id}">Khôi phục</button><button class="ib" data-pc="${c.id}" aria-label="Xoá hẳn">${icon('trash')}</button></div>`).join('')}</div>` : '<p class="muted small">Trống.</p>'}
 
-    <div class="section">Dịch bằng Gemini</div>
-    <div class="card small muted">Gửi bản gốc sang Gemini của bạn và mang bản dịch về, qua tiện ích Chrome hoặc Edge trên máy tính. Nút “Gemini” nằm trong thanh công cụ của chương dịch.</div>
-    <div class="row"><button class="btn" data-a="gemini">Cài đặt Gemini</button></div>
+    <div class="section">Dịch tự động (Gemini & Cloud / Antigravity)</div>
+    <div class="card small muted">Hỗ trợ 2 cách dịch Bách hợp Trung → Việt: qua tiện ích Chrome/Edge trên máy tính, hoặc <b>Dịch nền Cloud / Antigravity</b> (đẩy chương lên Cloudflare Workers để PC Worker chạy model Gemini 4 Neon dịch tự động ngay cả khi tắt điện thoại).</div>
+    <div class="row"><button class="btn" data-a="gemini">Cài đặt Gemini (Tiện ích)</button><button class="btn pri" data-a="cloudcfg">Cài đặt Cloud / Antigravity</button></div>
 
     <div class="section">Cài đặt</div>
     <div class="field"><label>Giao diện</label><div class="seg" data-g="theme"><button data-v="light">Sáng</button><button data-v="soft">Dịu mắt</button><button data-v="dark">Tối</button></div></div>
@@ -1183,6 +1211,7 @@ async function viewIO() {
     if (a === 'import') go('#/import');
     if (a === 'font') fontSheet();
     if (a === 'gemini') geminiSettingsSheet(settings, saveSettings);
+    if (a === 'cloudcfg') cloudSettingsSheet(settings, saveSettings);
     if (a === 'backup') {
       const data = await S.exportBackup();
       download(`lilyeditor-saoluu-${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({ ...data, settings }), 'application/json');
