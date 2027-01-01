@@ -26,6 +26,10 @@ Mở http://localhost:8123. Trên điện thoại: đặt thư mục `app/` lên
 
 - **Cách đoạn**: các đoạn cách nhau một khoảng chỉnh được (⋯ › Cỡ chữ và khoảng cách). Khoảng cách chỉ là cách hiện, chữ lưu và tệp xuất vẫn mỗi đoạn một dòng.
 - **Beta truyện đã dịch**: Thư viện › + › "Nhập bản dịch có sẵn để beta". Không cần bản gốc; chương vào trạng thái "Đang beta" và tên riêng được quét luôn vào Sổ tay.
+- **Dịch nền Cloud / Antigravity Neon (chuyên Bách hợp Trung → Việt)**:
+  - Hỗ trợ **4 bối cảnh Bách hợp** (Hiện đại / Cổ đại / Tu tiên - Xuyên không / Tùy chỉnh) và **Ghi chú bộ truyện (`storyNotes`)** chuẩn quy tắc dịch thuần Việt, tự động gửi kèm **Sổ tay tên riêng** có sẵn của LilyEditor.
+  - Đẩy chương chưa dịch từ điện thoại lên hàng đợi **Cloudflare Workers + D1** (`cloud-worker/`), tắt điện thoại vẫn tự dịch nền bằng **PC Worker (Antigravity / Gemini 4 Neon)** (`pc-worker/`), rồi nhận bản dịch về thẳng LilyEditor.
+- **Xuất tệp ngoại tuyến `.docx` (Word) và `.epub` (Sách điện tử)**: hoạt động 100% offline ngay trong PWA (không phụ thuộc thư viện CDN).
 - **Sổ tay tên riêng**: mỗi bộ truyện một sổ, quét tên trong mọi chương, chia Nhân vật / Địa danh / Khác, ghi tên gốc, tên gọi khác, ghi chú; đếm số lần và mở tới đúng chỗ; báo tên gần giống có thể gõ nhầm. Tên trong sổ được tô màu ngay trong ô soạn thảo (nút **Tên riêng**). Bộ quét dựa vào chữ viết hoa nên có thể sót hoặc nhầm: bỏ bằng ✕, thêm bằng cách bôi đen rồi bấm "Tên riêng".
 
 ## Chưa có (các giai đoạn sau)

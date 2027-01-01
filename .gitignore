@@ -1,2 +1,8 @@
 node_modules/
 .DS_Store
+
+cloud-worker/node_modules/
+cloud-worker/.wrangler/
+cloud-worker/worker-configuration.d.ts
+pc-worker/.env
+pc-worker/__pycache__/

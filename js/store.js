@@ -29,6 +29,7 @@ export async function createStory(data) {
     id: uid(), type: data.type || 'dich', title: data.title || 'Bộ truyện mới', author: data.author || '',
     originalAuthor: data.originalAuthor || '', titleGoc: data.titleGoc || '', translator: data.translator || '',
     source: data.source || '', genres: data.genres || '', summary: data.summary || '',
+    glStyle: data.glStyle || 'gl_hien_dai', storyNotes: data.storyNotes || '', cloudNovelId: data.cloudNovelId || '',
     status: data.status || STORY_STATUS[data.type || 'dich'][0], createdAt: t, updatedAt: t, trashedAt: null,
   };
   await db.put('stories', s);

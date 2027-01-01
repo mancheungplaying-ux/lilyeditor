@@ -151,7 +151,8 @@ export const fmtDate = (t) => {
 };
 
 export function download(name, text, type = 'text/plain') {
-  const blob = new Blob([text], { type: type + ';charset=utf-8' });
+  const mime = text instanceof Uint8Array ? type : `${type};charset=utf-8`;
+  const blob = new Blob([text], { type: mime });
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare && /Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare({ files: [file] })) {
     return navigator.share({ files: [file], title: name }).catch(() => {});
